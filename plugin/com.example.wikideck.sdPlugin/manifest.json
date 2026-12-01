@@ -1,0 +1,47 @@
+{
+  "Name": "Wiki Deck",
+  "Version": "0.1.0.0",
+  "Author": "Example",
+  "UUID": "com.example.wikideck",
+  "Description": "People dial fed by the repository CLI.",
+  "Icon": "images/wiki-deck",
+  "Category": "Wiki Deck",
+  "CategoryIcon": "images/people",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Nodejs": {
+    "Version": "20"
+  },
+  "Actions": [
+    {
+      "Name": "People dial",
+      "UUID": "com.example.wikideck.people",
+      "Icon": "images/people",
+      "Tooltip": "Turn through people. Press or tap to open the Current person's note.",
+      "Controllers": ["Encoder"],
+      "States": [
+        {
+          "Image": "images/people",
+          "TitleAlignment": "middle"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/person-card.json",
+        "TriggerDescription": {
+          "Push": "Open note",
+          "Rotate": "Change Current person",
+          "Touch": "Open note"
+        }
+      }
+    }
+  ]
+}
