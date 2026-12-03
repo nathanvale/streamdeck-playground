@@ -1,0 +1,77 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "people",
+  "steps": [
+    {
+      "name": "status",
+      "argv": ["status", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "streamdeck-playground.status",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data": {
+            "ready": true
+          }
+        }
+      }
+    },
+    {
+      "name": "ordered-roster",
+      "argv": ["people", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "streamdeck-playground.people",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.people.length": 12,
+          "data.people.0.firstName": "Bea",
+          "data.people.1.firstName": "Dara",
+          "data.people.2.firstName": "Lena",
+          "data.people.3.firstName": "Hana",
+          "data.people.4.firstName": "Ada",
+          "data.people.5.firstName": "Cy",
+          "data.people.6.firstName": "Eli",
+          "data.people.7.firstName": "Jun",
+          "data.people.8.firstName": "Fern",
+          "data.people.9.firstName": "Gus",
+          "data.people.10.firstName": "Ivo",
+          "data.people.11.firstName": "Kit"
+        }
+      }
+    },
+    {
+      "name": "missing-roster",
+      "argv": ["people", "--json", "--roster-file", "{scratch}/missing.json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "streamdeck-playground.people",
+          "causeCode": "DOMAIN_PEOPLE_ROSTER_FILE_MISSING",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "malformed-roster",
+      "argv": [
+        "people",
+        "--json",
+        "--roster-file",
+        "{repository}/package.json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "streamdeck-playground.people",
+          "causeCode": "DOMAIN_PEOPLE_ROSTER_MALFORMED",
+          "data": null
+        }
+      }
+    }
+  ]
+}

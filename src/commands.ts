@@ -1,5 +1,7 @@
-import type { commonCauses } from "agent-cli-kernel";
-import { command } from "agent-cli-kernel";
+import type { CauseTable } from "agent-cli-kernel";
+import { command, commonCauses, station } from "agent-cli-kernel";
+import { join } from "node:path";
+import { readRoster } from "./people-roster.ts";
 
 const noInput = {
   arguments: [],
@@ -18,6 +20,34 @@ const noEffects = {
 } as const;
 
 const succeeded = "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
+
+const refusedRow = {
+  outcome: "refused",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "next",
+} as const;
+
+export const causes = {
+  ...commonCauses,
+  DOMAIN_PEOPLE_ROSTER_FILE_MISSING: refusedRow,
+  DOMAIN_PEOPLE_ROSTER_MALFORMED: refusedRow,
+} as const satisfies CauseTable;
+
+const stationWords = {
+  retryDelayPolicy: { kind: "none" },
+  reachability: "required",
+  unreachableRationale: null,
+} as const;
+
+const committedRosterFile = join(
+  import.meta.dirname,
+  "..",
+  "fixtures",
+  "people-roster.json",
+);
 
 const status = command({
   identity: "streamdeck-playground.status",
@@ -39,4 +69,109 @@ const status = command({
     ),
 });
 
-export const commands = [status] as const;
+const people = command({
+  identity: "streamdeck-playground.people",
+  route: ["people"],
+  summary:
+    "Print the People roster as Feed JSON, soonest Next time first, then people with no Next time by first name.",
+  input: {
+    ...noInput,
+    options: [
+      {
+        name: "--roster-file",
+        aliases: [],
+        summary:
+          "A roster JSON file to read instead of the committed made-up roster.",
+        required: false,
+        repeatable: false,
+        value: {
+          kind: "string",
+          minLength: 1,
+          maxLength: 4096,
+          choices: null,
+          pattern: null,
+        },
+      },
+    ],
+  },
+  capabilities: {},
+  stations: [
+    station(causes, {
+      ...stationWords,
+      commandIdentity: "streamdeck-playground.people",
+      causeCode: succeeded,
+      trigger: "The roster file was read and every entry is well formed.",
+      repairAction: null,
+      guidance: { next: { kind: "done" } },
+      independentObservable: "streamdeck-playground.people:printed",
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: "streamdeck-playground.people",
+      causeCode: "DOMAIN_PEOPLE_ROSTER_FILE_MISSING",
+      trigger: "No file exists at the roster path.",
+      repairAction:
+        "Give --roster-file a path that exists, or leave it out to read the committed roster.",
+      guidance: {
+        next: {
+          kind: "instruction",
+          text: "Run people again without --roster-file.",
+        },
+      },
+      independentObservable: "streamdeck-playground.people:file-missing",
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: "streamdeck-playground.people",
+      causeCode: "DOMAIN_PEOPLE_ROSTER_MALFORMED",
+      trigger:
+        "The roster file is not JSON or holds an entry that is not well formed.",
+      repairAction: "Fix the entry the message names, then run people again.",
+      guidance: {
+        next: {
+          kind: "instruction",
+          text: "Edit the roster file so each entry has a firstName and a noteLink.",
+        },
+      },
+      independentObservable: "streamdeck-playground.people:malformed",
+    }),
+  ],
+  run: async (input, context) => {
+    const path = input["--roster-file"] ?? committedRosterFile;
+    const file = Bun.file(path);
+    if (!(await file.exists()))
+      return context.result(
+        {
+          commandIdentity: "streamdeck-playground.people",
+          causeCode: "DOMAIN_PEOPLE_ROSTER_FILE_MISSING",
+        },
+        {
+          message: "No roster file exists at the given path.",
+          data: null,
+          effects: noEffects,
+        },
+      );
+    const reading = readRoster(await file.text());
+    if (reading.kind === "malformed")
+      return context.result(
+        {
+          commandIdentity: "streamdeck-playground.people",
+          causeCode: "DOMAIN_PEOPLE_ROSTER_MALFORMED",
+        },
+        { message: reading.reason, data: null, effects: noEffects },
+      );
+    return context.result(
+      {
+        commandIdentity: "streamdeck-playground.people",
+        causeCode: succeeded,
+      },
+      {
+        message: `${String(reading.feed.people.length)} people.`,
+        data: reading.feed,
+        effects: noEffects,
+      },
+    );
+  },
+});
+
+export const commands = [status, people] as const;

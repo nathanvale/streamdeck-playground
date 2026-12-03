@@ -73,7 +73,7 @@ export default tseslint.config(
     plugin: repository,
   }),
   {
-    files: ["scripts/**/*.ts"],
+    files: ["scripts/**/*.ts", "plugin/**/*.ts"],
     extends: [
       js.configs.recommended,
       ...tseslint.configs.recommendedTypeChecked,

@@ -1,0 +1,61 @@
+{
+  "id": "person-card",
+  "items": [
+    {
+      "key": "name",
+      "type": "text",
+      "rect": [10, 6, 138, 30],
+      "zOrder": 0,
+      "value": "",
+      "alignment": "left",
+      "font": {
+        "size": 22,
+        "weight": 700
+      },
+      "color": "#ffffff",
+      "text-overflow": "ellipsis"
+    },
+    {
+      "key": "position",
+      "type": "text",
+      "rect": [150, 10, 42, 20],
+      "zOrder": 0,
+      "value": "",
+      "alignment": "right",
+      "font": {
+        "size": 14,
+        "weight": 400
+      },
+      "color": "#ffffff",
+      "text-overflow": "ellipsis"
+    },
+    {
+      "key": "plan",
+      "type": "text",
+      "rect": [10, 42, 180, 24],
+      "zOrder": 0,
+      "value": "",
+      "alignment": "left",
+      "font": {
+        "size": 16,
+        "weight": 400
+      },
+      "color": "#ffffff",
+      "text-overflow": "ellipsis"
+    },
+    {
+      "key": "when",
+      "type": "text",
+      "rect": [10, 68, 180, 24],
+      "zOrder": 0,
+      "value": "",
+      "alignment": "left",
+      "font": {
+        "size": 14,
+        "weight": 400
+      },
+      "color": "#bbbbbb",
+      "text-overflow": "ellipsis"
+    }
+  ]
+}

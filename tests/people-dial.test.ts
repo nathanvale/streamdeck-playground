@@ -1,0 +1,266 @@
+import { expect, test } from "bun:test";
+import { PeopleDial } from "../plugin/people-dial.ts";
+import type { PersonCard } from "../plugin/person-card.ts";
+import type { PeopleFeed } from "../src/people-feed.ts";
+
+const roster: PeopleFeed = {
+  people: [
+    {
+      firstName: "Ada",
+      plan: "Walk",
+      when: "Sun 6 Dec, 10:30",
+      noteLink: "obsidian://open?file=Ada",
+    },
+    { firstName: "Bea", noteLink: "obsidian://open?file=Bea" },
+    { firstName: "Cy", plan: "Coffee", noteLink: "obsidian://open?file=Cy" },
+  ],
+};
+
+function harness() {
+  let feed: PeopleFeed = roster;
+  let failure = false;
+  let openingFailure = false;
+  const links: string[] = [];
+  const logs: string[] = [];
+  const scheduled = new Set<() => Promise<void>>();
+  const delays: number[] = [];
+  const dial = new PeopleDial({
+    feed: () =>
+      failure
+        ? Promise.reject(new Error("Ada private output"))
+        : Promise.resolve(feed),
+    open: (link) => {
+      if (openingFailure) return Promise.reject(new Error("Bea secret link"));
+      links.push(link);
+      return Promise.resolve();
+    },
+    log: (event) => logs.push(JSON.stringify(event)),
+    schedule: (callback, milliseconds) => {
+      scheduled.add(callback);
+      delays.push(milliseconds);
+      return () => {
+        scheduled.delete(callback);
+      };
+    },
+  });
+  function copy(id: string) {
+    const cards: PersonCard[] = [];
+    const layouts: string[] = [];
+    const saved: string[] = [];
+    return {
+      id,
+      cards,
+      layouts,
+      saved,
+      setFeedbackLayout: (layout: string) => {
+        layouts.push(layout);
+        return Promise.resolve();
+      },
+      setFeedback: (card: PersonCard) => {
+        cards.push(card);
+        return Promise.resolve();
+      },
+      saveCurrentPerson: (name: string) => {
+        saved.push(name);
+        return Promise.resolve();
+      },
+    };
+  }
+  return {
+    dial,
+    copy,
+    links,
+    logs,
+    scheduled,
+    delays,
+    replace: (value: PeopleFeed) => {
+      feed = value;
+    },
+    fail: () => {
+      failure = true;
+    },
+    recover: () => {
+      failure = false;
+    },
+    failOpening: () => {
+      openingFailure = true;
+    },
+    tick: async () => {
+      const callbacks = [...scheduled];
+      scheduled.clear();
+      for (const callback of callbacks) await callback();
+    },
+  };
+}
+
+test("appear shows the four Person card fields and the saved Current person", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  await h.dial.appear(a, "Ada");
+  expect(a.cards.at(-1)).toEqual({
+    name: "Ada",
+    position: "1/3",
+    plan: "Walk",
+    when: "Sun 6 Dec, 10:30",
+  });
+  expect(a.layouts).toEqual(["layouts/person-card.json"]);
+  expect(h.delays).toEqual([60000]);
+  h.dial.disappear("a");
+});
+
+test.each([-1, 2, 8, -7])(
+  "Turn %i wraps by its complete signed Click count",
+  async (clicks) => {
+    const h = harness();
+    const a = h.copy("a");
+    await h.dial.appear(a);
+    await h.dial.turn("a", clicks);
+    expect(a.cards.at(-1)).toEqual({
+      name: "Cy",
+      position: "3/3",
+      plan: "Coffee",
+      when: "",
+    });
+    expect(a.saved.at(-1)).toBe("Cy");
+    h.dial.disappear("a");
+  },
+);
+
+test("Dial release and Strip tap open the Current person's Note link; Long touch does nothing", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  await h.dial.appear(a);
+  await h.dial.turn("a", 1);
+  await h.dial.dialPress("a");
+  await h.dial.stripTap("a", false);
+  await h.dial.stripTap("a", true);
+  expect(h.links).toEqual([
+    "obsidian://open?file=Bea",
+    "obsidian://open?file=Bea",
+  ]);
+  h.dial.disappear("a");
+});
+
+test("refresh retains the Current person by name after the roster order changes", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  await h.dial.appear(a);
+  await h.dial.turn("a", 1);
+  h.replace({
+    people: [roster.people[2], roster.people[0], roster.people[1]].filter(
+      (p) => p !== undefined,
+    ),
+  });
+  await h.tick();
+  expect(a.cards.at(-1)).toEqual({
+    name: "Bea",
+    position: "3/3",
+    plan: "",
+    when: "",
+  });
+  expect(a.layouts).toEqual(["layouts/person-card.json"]);
+  h.dial.disappear("a");
+});
+
+test("two copies keep independent Current people and disappear cancels their timers", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  const b = h.copy("b");
+  await h.dial.appear(a);
+  await h.dial.appear(b, "Cy");
+  await h.dial.turn("a", 1);
+  expect(a.cards.at(-1)?.name).toBe("Bea");
+  expect(b.cards.at(-1)?.name).toBe("Cy");
+  h.dial.disappear("a");
+  h.dial.disappear("b");
+  expect(h.scheduled.size).toBe(0);
+  await h.dial.turn("a", 1);
+  await h.dial.dialPress("a");
+  expect(h.links).toEqual([]);
+});
+
+test("a single Feed failure preserves the card; two mark it offline and recovery removes that mark", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  await h.dial.appear(a);
+  h.fail();
+  await h.tick();
+  expect(a.cards).toHaveLength(1);
+  await h.tick();
+  expect(a.cards.at(-1)).toEqual({
+    name: "Ada",
+    position: "1/3",
+    plan: "Walk",
+    when: "Offline",
+  });
+  h.recover();
+  await h.tick();
+  expect(a.cards.at(-1)?.when).toBe("Sun 6 Dec, 10:30");
+  expect(h.logs.join(" ")).not.toMatch(/Ada|Bea|Walk|private|secret|obsidian/);
+  h.failOpening();
+  await h.dial.dialPress("a");
+  expect(h.logs.join(" ")).not.toMatch(/Ada|Bea|Walk|private|secret|obsidian/);
+  h.dial.disappear("a");
+});
+
+test("an unchanged refresh skips redraw and an empty roster makes opening a no-op", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  await h.dial.appear(a);
+  await h.tick();
+  expect(a.cards).toHaveLength(1);
+  h.replace({ people: [] });
+  await h.tick();
+  await h.dial.turn("a", -5);
+  await h.dial.dialPress("a");
+  expect(a.cards.at(-1)).toEqual({
+    name: "No people",
+    position: "0/0",
+    plan: "",
+    when: "",
+  });
+  expect(h.links).toEqual([]);
+  h.dial.disappear("a");
+});
+
+test("disappear during a pending Feed prevents a late card or another timer", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let release: (feed: PeopleFeed) => void = () => {};
+  const pending = new Promise<PeopleFeed>((resolve) => {
+    release = resolve;
+  });
+  const dial = new PeopleDial({
+    feed: () => pending,
+    open: async () => {},
+    log: () => {},
+    schedule: () => {
+      throw new Error("disappeared copy scheduled a timer");
+    },
+  });
+  const appearing = dial.appear(a);
+  dial.disappear("a");
+  release(roster);
+  await appearing;
+  expect(a.cards).toEqual([]);
+});
+
+test("a failed settings write is retried on refresh even when the card is unchanged", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let rejectSave = true;
+  const placed = {
+    ...a,
+    saveCurrentPerson: (name: string) => {
+      if (rejectSave) return Promise.reject(new Error("settings unavailable"));
+      return a.saveCurrentPerson(name);
+    },
+  };
+  await h.dial.appear(placed, "Ada");
+  await h.dial.turn("a", 1);
+  rejectSave = false;
+  await h.tick();
+  expect(a.saved.at(-1)).toBe("Bea");
+  expect(a.cards.at(-1)?.name).toBe("Bea");
+  h.dial.disappear("a");
+});
