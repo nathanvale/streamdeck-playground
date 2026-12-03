@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { PeopleDial } from "../plugin/people-dial.ts";
+import { DialEngine } from "../plugin/dial-engine.ts";
+import { peopleConnector } from "../plugin/people-connector.ts";
 import type { PersonCard } from "../plugin/person-card.ts";
 import type { PeopleFeed } from "../src/people-feed.ts";
 
@@ -24,25 +25,33 @@ function harness() {
   const logs: string[] = [];
   const scheduled = new Set<() => Promise<void>>();
   const delays: number[] = [];
-  const dial = new PeopleDial({
-    feed: () =>
-      failure
-        ? Promise.reject(new Error("Ada private output"))
-        : Promise.resolve(feed),
-    open: (link) => {
-      if (openingFailure) return Promise.reject(new Error("Bea secret link"));
-      links.push(link);
-      return Promise.resolve();
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: (callback, milliseconds) => {
+        scheduled.add(callback);
+        delays.push(milliseconds);
+        return () => {
+          scheduled.delete(callback);
+        };
+      },
     },
-    log: (event) => logs.push(JSON.stringify(event)),
-    schedule: (callback, milliseconds) => {
-      scheduled.add(callback);
-      delays.push(milliseconds);
-      return () => {
-        scheduled.delete(callback);
-      };
-    },
-  });
+    peopleConnector({
+      feed: () =>
+        failure
+          ? Promise.reject(new Error("Ada private output"))
+          : Promise.resolve(feed),
+      open: (link) => {
+        if (openingFailure) return Promise.reject(new Error("Bea secret link"));
+        links.push(link);
+        return Promise.resolve();
+      },
+      log,
+    }),
+  );
   function copy(id: string) {
     const cards: PersonCard[] = [];
     const layouts: string[] = [];
@@ -60,7 +69,7 @@ function harness() {
         cards.push(card);
         return Promise.resolve();
       },
-      saveCurrentPerson: (name: string) => {
+      saveRemembered: (name: string) => {
         saved.push(name);
         return Promise.resolve();
       },
@@ -230,14 +239,19 @@ test("disappear during a pending Feed prevents a late card or another timer", as
   const pending = new Promise<PeopleFeed>((resolve) => {
     release = resolve;
   });
-  const dial = new PeopleDial({
-    feed: () => pending,
-    open: async () => {},
-    log: () => {},
-    schedule: () => {
-      throw new Error("disappeared copy scheduled a timer");
+  const dial = new DialEngine(
+    {
+      log: () => {},
+      schedule: () => {
+        throw new Error("disappeared copy scheduled a timer");
+      },
     },
-  });
+    peopleConnector({
+      feed: () => pending,
+      open: async () => {},
+      log: () => {},
+    }),
+  );
   const appearing = dial.appear(a);
   dial.disappear("a");
   release(roster);
@@ -251,9 +265,9 @@ test("a failed settings write is retried on refresh even when the card is unchan
   let rejectSave = true;
   const placed = {
     ...a,
-    saveCurrentPerson: (name: string) => {
+    saveRemembered: (name: string) => {
       if (rejectSave) return Promise.reject(new Error("settings unavailable"));
-      return a.saveCurrentPerson(name);
+      return a.saveRemembered(name);
     },
   };
   await h.dial.appear(placed, "Ada");
