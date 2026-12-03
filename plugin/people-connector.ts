@@ -21,7 +21,7 @@ const emptyFeed: PeopleFeed = { people: [] };
 
 export function peopleConnector(
   ports: PeopleConnectorPorts,
-): Connector<PeopleState, PersonCard> {
+): Connector<PeopleState, PersonCard, PeopleFeed> {
   async function press(state: PeopleState): Promise<void> {
     const person = state.feed.people.find(
       (entry) => entry.firstName === state.currentPerson,
@@ -36,22 +36,22 @@ export function peopleConnector(
 
   return {
     layout: layoutPath,
-    async read(previous, remembered) {
-      try {
-        const feed = await ports.feed();
-        const selected =
-          previous === undefined ? remembered : previous.currentPerson;
-        const currentPerson = feed.people.some(
-          (person) => person.firstName === selected,
-        )
-          ? selected
-          : feed.people[0]?.firstName;
-        ports.log({ count: feed.people.length });
-        return { feed, currentPerson };
-      } catch (error) {
-        ports.log({ errorKind: "feed" });
-        throw error;
-      }
+    fetch: () => ports.feed(),
+    merge(current, feed, remembered) {
+      const selected =
+        current === undefined ? remembered : current.currentPerson;
+      const currentPerson = feed.people.some(
+        (person) => person.firstName === selected,
+      )
+        ? selected
+        : feed.people[0]?.firstName;
+      return { feed, currentPerson };
+    },
+    onRead(feed) {
+      ports.log({ count: feed.people.length });
+    },
+    onReadFailure() {
+      ports.log({ errorKind: "feed" });
     },
     turn(state, clicks) {
       const count = state.feed.people.length;

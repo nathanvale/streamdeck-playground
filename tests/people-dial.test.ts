@@ -278,3 +278,166 @@ test("a failed settings write is retried on refresh even when the card is unchan
   expect(a.cards.at(-1)?.name).toBe("Bea");
   h.dial.disappear("a");
 });
+
+test("Turn during a held read is preserved when the read completes", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let call = 0;
+  let release: (feed: PeopleFeed) => void = () => {};
+  const logs: string[] = [];
+  const scheduled = new Set<() => Promise<void>>();
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: (callback) => {
+        scheduled.add(callback);
+        return () => {
+          scheduled.delete(callback);
+        };
+      },
+    },
+    peopleConnector({
+      feed: () => {
+        call += 1;
+        if (call === 1) return Promise.resolve(roster);
+        return new Promise<PeopleFeed>((resolve) => {
+          release = resolve;
+        });
+      },
+      open: async () => {},
+      log,
+    }),
+  );
+  await dial.appear(a, "Ada");
+  const [refresh] = [...scheduled];
+  scheduled.clear();
+  const refreshing = refresh?.();
+  await dial.turn("a", 1);
+  release(roster);
+  await refreshing;
+  expect(a.cards.map((card) => card.name)).toEqual(["Ada", "Bea"]);
+  expect(a.saved).toEqual(["Bea"]);
+  expect(logs).toEqual(['{"count":3}', '{"count":3}']);
+  dial.disappear("a");
+});
+
+test("disappear during a successful read logs nothing", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let release: (feed: PeopleFeed) => void = () => {};
+  let feedStarted: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    feedStarted = resolve;
+  });
+  const logs: string[] = [];
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: () => () => {},
+    },
+    peopleConnector({
+      feed: () => {
+        feedStarted();
+        return new Promise<PeopleFeed>((resolve) => {
+          release = resolve;
+        });
+      },
+      open: async () => {},
+      log,
+    }),
+  );
+  const appearing = dial.appear(a);
+  await started;
+  dial.disappear("a");
+  release(roster);
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(logs).toEqual([]);
+});
+
+test("disappear during a failed read logs nothing", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let fail: (error: Error) => void = () => {};
+  let feedStarted: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    feedStarted = resolve;
+  });
+  const logs: string[] = [];
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: () => () => {},
+    },
+    peopleConnector({
+      feed: () => {
+        feedStarted();
+        return new Promise<PeopleFeed>((_, reject) => {
+          fail = reject;
+        });
+      },
+      open: async () => {},
+      log,
+    }),
+  );
+  const appearing = dial.appear(a);
+  await started;
+  dial.disappear("a");
+  fail(new Error("feed unavailable"));
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(logs).toEqual([]);
+});
+
+test("layout failure after disappear still logs a display error", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let failLayout: (error: Error) => void = () => {};
+  const placed = {
+    ...a,
+    setFeedbackLayout: () =>
+      new Promise<void>((_, reject) => {
+        failLayout = reject;
+      }),
+  };
+  const appearing = h.dial.appear(placed);
+  h.dial.disappear("a");
+  failLayout(new Error("layout failed"));
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(h.logs).toEqual(['{"errorKind":"display"}']);
+});
+
+test("render failure after disappear still logs a display error", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let failRender: (error: Error) => void = () => {};
+  let renderStarted: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    renderStarted = resolve;
+  });
+  const placed = {
+    ...a,
+    setFeedback: () => {
+      renderStarted();
+      return new Promise<void>((_, reject) => {
+        failRender = reject;
+      });
+    },
+  };
+  const appearing = h.dial.appear(placed);
+  await started;
+  h.dial.disappear("a");
+  failRender(new Error("render failed"));
+  await appearing;
+  expect(h.logs).toEqual(['{"count":3}', '{"errorKind":"display"}']);
+});

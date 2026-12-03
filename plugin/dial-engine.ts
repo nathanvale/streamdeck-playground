@@ -12,12 +12,16 @@ export type DeckActionCopy<Card> = {
   saveRemembered: (value: string) => Promise<void>;
 };
 
-export type Connector<State, Card> = {
+export type Connector<State, Card, Data = State> = {
   layout: string;
-  read(
-    previous: State | undefined,
+  fetch(): Promise<Data>;
+  merge(
+    current: State | undefined,
+    data: Data,
     remembered: string | undefined,
-  ): Promise<State>;
+  ): State;
+  onRead?(data: Data): void;
+  onReadFailure?(): void;
   turn(state: State, clicks: number): State | undefined;
   press(state: State): Promise<void>;
   tap(state: State, longTouch: boolean): Promise<void>;
@@ -44,12 +48,12 @@ type DialCopy<State, Card> = {
   rendering: Promise<void>;
 };
 
-export class DialEngine<State, Card> {
+export class DialEngine<State, Card, Data = State> {
   readonly #ports: DialEnginePorts;
-  readonly #connector: Connector<State, Card>;
+  readonly #connector: Connector<State, Card, Data>;
   readonly #copies = new Map<string, DialCopy<State, Card>>();
 
-  constructor(ports: DialEnginePorts, connector: Connector<State, Card>) {
+  constructor(ports: DialEnginePorts, connector: Connector<State, Card, Data>) {
     this.#ports = ports;
     this.#connector = connector;
   }
@@ -74,7 +78,7 @@ export class DialEngine<State, Card> {
     try {
       await action.setFeedbackLayout(this.#connector.layout);
     } catch {
-      if (this.#active(copy)) this.#ports.log({ errorKind: "display" });
+      this.#ports.log({ errorKind: "display" });
     }
     if (!this.#active(copy)) return;
     await this.#refresh(copy);
@@ -115,13 +119,15 @@ export class DialEngine<State, Card> {
     if (!this.#active(copy) || copy.reading) return;
     copy.reading = true;
     try {
-      const next = await this.#connector.read(copy.state, copy.remembered);
+      const data = await this.#connector.fetch();
       if (!this.#active(copy)) return;
-      copy.state = next;
+      copy.state = this.#connector.merge(copy.state, data, copy.remembered);
       copy.failures = 0;
+      this.#connector.onRead?.(data);
     } catch {
       if (!this.#active(copy)) return;
       copy.failures += 1;
+      this.#connector.onReadFailure?.();
     } finally {
       copy.reading = false;
     }
@@ -163,7 +169,7 @@ export class DialEngine<State, Card> {
         }
       })
       .catch(() => {
-        if (this.#active(copy)) this.#ports.log({ errorKind: "display" });
+        this.#ports.log({ errorKind: "display" });
       });
     return copy.rendering;
   }

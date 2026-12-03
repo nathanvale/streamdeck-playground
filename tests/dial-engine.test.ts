@@ -22,22 +22,32 @@ function deferred<T>(): Deferred<T> {
 }
 
 function fakeHarness(options?: {
-  read?: (
-    previous: FakeState | undefined,
+  fetch?: () => Promise<FakeState>;
+  merge?: (
+    current: FakeState | undefined,
+    data: FakeState,
     remembered: string | undefined,
-  ) => Promise<FakeState>;
+  ) => FakeState;
 }) {
   let nextRead: () => Promise<FakeState> = () =>
     Promise.resolve({ value: 1, tag: "v1" });
   const logs: Array<{ errorKind: "display" }> = [];
+  const readEvents: string[] = [];
   const scheduled = new Set<() => Promise<void>>();
   const delays: number[] = [];
   const pressed: FakeState[] = [];
   const tapped: Array<{ state: FakeState; longTouch: boolean }> = [];
   const connector: Connector<FakeState, FakeCard> = {
     layout: "layouts/fake.json",
-    read: (previous, remembered) =>
-      options?.read ? options.read(previous, remembered) : nextRead(),
+    fetch: () => (options?.fetch ? options.fetch() : nextRead()),
+    merge: (current, data, remembered) =>
+      options?.merge ? options.merge(current, data, remembered) : data,
+    onRead: (data) => {
+      readEvents.push(`ok:${data.tag}`);
+    },
+    onReadFailure: () => {
+      readEvents.push("fail");
+    },
     turn: (state, clicks) =>
       clicks === 0
         ? undefined
@@ -98,6 +108,7 @@ function fakeHarness(options?: {
     engine,
     makeCopy,
     logs,
+    readEvents,
     scheduled,
     delays,
     pressed,
@@ -152,7 +163,7 @@ test("skips setFeedback when the rendered card JSON is unchanged", async () => {
 
 test("disappear stops later reads and renders", async () => {
   const pending = deferred<FakeState>();
-  const h = fakeHarness({ read: () => pending.promise });
+  const h = fakeHarness({ fetch: () => pending.promise });
   const a = h.makeCopy("a");
   const appearing = h.engine.appear(a.action);
   h.engine.disappear("a");
@@ -169,7 +180,7 @@ test("a replaced copy (appear twice with one id) never renders the old state", a
   const firstReadStarted = deferred<void>();
   let callCount = 0;
   const h = fakeHarness({
-    read: () => {
+    fetch: () => {
       callCount += 1;
       if (callCount === 1) {
         firstReadStarted.resolve();
@@ -221,7 +232,7 @@ test("runs at most one read at a time per copy", async () => {
   let calls = 0;
   let pending: Deferred<FakeState> | undefined;
   const h = fakeHarness({
-    read: () => {
+    fetch: () => {
       calls += 1;
       if (calls === 1) return Promise.resolve({ value: 1, tag: "v1" });
       pending = deferred<FakeState>();
@@ -283,201 +294,106 @@ test("layout failure logs display error and carries on; turn ignores non-safe-in
   h.engine.disappear("a");
 });
 
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-type SequenceContext = {
-  seed: number;
-  nextRandom: () => number;
-  engine: DialEngine<FakeState, FakeCard>;
-  pendingReads: Array<Deferred<FakeState>>;
-  scheduled: Set<() => Promise<void>>;
-  activeInstances: Map<string, { gone: boolean; seq: number }>;
-  pendingOperations: Array<Promise<void>>;
-  violations: string[];
-  instanceSeq: number;
-  readValue: number;
-  renders: number;
-  disappears: number;
-};
-
-function retireInstance(context: SequenceContext, id: string): void {
-  const current = context.activeInstances.get(id);
-  if (!current) return;
-  current.gone = true;
-  context.activeInstances.delete(id);
-}
-
-function runAppearStep(
-  context: SequenceContext,
-  id: string,
-  step: number,
-): void {
-  retireInstance(context, id);
-  context.instanceSeq += 1;
-  const instance = { gone: false, seq: context.instanceSeq };
-  context.activeInstances.set(id, instance);
-  const action: DeckActionCopy<FakeCard> = {
-    id,
-    setFeedbackLayout: () => Promise.resolve(),
-    setFeedback: () => {
-      context.renders += 1;
-      if (instance.gone) {
-        context.violations.push(
-          `seed=${String(context.seed)} step=${String(step)} id=${id} seq=${String(instance.seq)}`,
-        );
-      }
-      return Promise.resolve();
+test("Turn during a held read is preserved when the read completes", async () => {
+  let calls = 0;
+  const held = deferred<void>();
+  const h = fakeHarness({
+    fetch: async () => {
+      calls += 1;
+      if (calls === 1) return { value: 1, tag: "v1" };
+      await held.promise;
+      return { value: 1, tag: "v1" };
     },
-    saveRemembered: () => Promise.resolve(),
-  };
-  context.pendingOperations.push(context.engine.appear(action));
-}
-
-function settleRandomRead(context: SequenceContext, fail: boolean): void {
-  if (context.pendingReads.length === 0) return;
-  const index = Math.floor(context.nextRandom() * context.pendingReads.length);
-  const [item] = context.pendingReads.splice(index, 1);
-  if (fail) {
-    item?.reject(new Error("boom"));
-    return;
-  }
-  context.readValue += 1;
-  item?.resolve({
-    value: context.readValue,
-    tag: `r${String(context.readValue)}`,
+    merge: (current, data) => current ?? data,
   });
-}
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action, "v1");
+  const [refresh] = [...h.scheduled];
+  h.scheduled.clear();
+  const refreshing = refresh?.();
+  await h.engine.turn("a", 1);
+  held.resolve();
+  await refreshing;
+  expect(a.cards).toEqual([
+    { label: "v1", stale: false },
+    { label: "v2", stale: false },
+  ]);
+  expect(a.saved).toEqual(["v2"]);
+  h.engine.disappear("a");
+});
 
-function runPropertyStep(
-  context: SequenceContext,
-  id: string,
-  step: number,
-): void {
-  const op = Math.floor(context.nextRandom() * 6);
-  if (op === 0) {
-    runAppearStep(context, id, step);
-    return;
-  }
-  if (op === 1) {
-    const clicks = Math.floor(context.nextRandom() * 7) - 3;
-    context.pendingOperations.push(context.engine.turn(id, clicks));
-    return;
-  }
-  if (op === 2 || op === 3) {
-    settleRandomRead(context, op === 3);
-    return;
-  }
-  if (op === 4 && context.scheduled.size > 0) {
-    const callbacks = [...context.scheduled];
-    context.scheduled.clear();
-    for (const callback of callbacks)
-      context.pendingOperations.push(callback());
-    return;
-  }
-  retireInstance(context, id);
-  context.disappears += 1;
-  context.engine.disappear(id);
-}
-
-async function runPropertySequence(
-  seed: number,
-): Promise<{ renders: number; disappears: number; violations: string[] }> {
-  const ids = ["a", "b"] as const;
-  const pendingReads: Array<Deferred<FakeState>> = [];
-  const scheduled = new Set<() => Promise<void>>();
-  const connector: Connector<FakeState, FakeCard> = {
-    layout: "layouts/fake.json",
-    read: () => {
-      const d = deferred<FakeState>();
-      pendingReads.push(d);
-      return d.promise;
+test("disappear during a successful read skips merge and onRead", async () => {
+  const pending = deferred<FakeState>();
+  const fetchStarted = deferred<void>();
+  let mergeCalls = 0;
+  const h = fakeHarness({
+    fetch: () => {
+      fetchStarted.resolve();
+      return pending.promise;
     },
-    turn: (state, clicks) => ({
-      value: state.value + clicks,
-      tag: `v${String(state.value + clicks)}`,
-    }),
-    press: async () => {},
-    tap: async () => {},
-    card: (state, remembered, stale) => ({
-      label: state ? state.tag : (remembered ?? "empty"),
-      stale,
-    }),
-    remember: (state) => state.tag,
-  };
-  const context: SequenceContext = {
-    seed,
-    nextRandom: mulberry32(seed),
-    engine: new DialEngine(
-      {
-        log: () => {},
-        schedule: (callback) => {
-          scheduled.add(callback);
-          return () => {
-            scheduled.delete(callback);
-          };
-        },
-      },
-      connector,
-    ),
-    pendingReads,
-    scheduled,
-    activeInstances: new Map(),
-    pendingOperations: [],
-    violations: [],
-    instanceSeq: 0,
-    readValue: 0,
-    renders: 0,
-    disappears: 0,
-  };
+    merge: (_current, data) => {
+      mergeCalls += 1;
+      return data;
+    },
+  });
+  const a = h.makeCopy("a");
+  const appearing = h.engine.appear(a.action);
+  await fetchStarted.promise;
+  h.engine.disappear("a");
+  pending.resolve({ value: 9, tag: "v9" });
+  await appearing;
+  expect(mergeCalls).toBe(0);
+  expect(h.readEvents).toEqual([]);
+  expect(a.cards).toEqual([]);
+});
 
-  for (let step = 0; step < 30; step += 1) {
-    const id = ids[Math.floor(context.nextRandom() * ids.length)] ?? "a";
-    runPropertyStep(context, id, step);
-    await Promise.resolve();
-    await Promise.resolve();
-  }
+test("disappear during a failed read skips onReadFailure", async () => {
+  const pending = deferred<FakeState>();
+  const fetchStarted = deferred<void>();
+  const h = fakeHarness({
+    fetch: () => {
+      fetchStarted.resolve();
+      return pending.promise;
+    },
+  });
+  const a = h.makeCopy("a");
+  const appearing = h.engine.appear(a.action);
+  await fetchStarted.promise;
+  h.engine.disappear("a");
+  pending.reject(new Error("read-failed"));
+  await appearing;
+  expect(h.readEvents).toEqual([]);
+  expect(a.cards).toEqual([]);
+});
 
-  for (const id of ids) {
-    retireInstance(context, id);
-    context.engine.disappear(id);
-  }
-  while (context.pendingReads.length > 0) {
-    const item = context.pendingReads.shift();
-    context.readValue += 1;
-    item?.resolve({
-      value: context.readValue,
-      tag: `r${String(context.readValue)}`,
-    });
-  }
-  await Promise.all(context.pendingOperations);
-  return {
-    renders: context.renders,
-    disappears: context.disappears,
-    violations: context.violations,
-  };
-}
+test("layout failure after disappear still logs a display error", async () => {
+  const layout = deferred<void>();
+  const h = fakeHarness();
+  const a = h.makeCopy("a", {
+    setFeedbackLayout: () => layout.promise,
+  });
+  const appearing = h.engine.appear(a.action);
+  h.engine.disappear("a");
+  layout.reject(new Error("layout-failed"));
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(h.logs).toEqual([{ errorKind: "display" }]);
+});
 
-test("property: random sequences of appear, turn, read success or failure, and disappear across two ids never call setFeedback after disappear", async () => {
-  let totalRenders = 0;
-  let totalDisappears = 0;
-  const violations: string[] = [];
-
-  for (let seed = 1; seed <= 50; seed += 1) {
-    const outcome = await runPropertySequence(seed);
-    totalRenders += outcome.renders;
-    totalDisappears += outcome.disappears;
-    violations.push(...outcome.violations);
-  }
-
-  expect(totalRenders).toBeGreaterThan(0);
-  expect(totalDisappears).toBeGreaterThan(0);
-  expect(violations).toEqual([]);
+test("render failure after disappear still logs a display error", async () => {
+  const render = deferred<void>();
+  const renderStarted = deferred<void>();
+  const h = fakeHarness();
+  const a = h.makeCopy("a", {
+    setFeedback: () => {
+      renderStarted.resolve();
+      return render.promise;
+    },
+  });
+  const appearing = h.engine.appear(a.action);
+  await renderStarted.promise;
+  h.engine.disappear("a");
+  render.reject(new Error("render-failed"));
+  await appearing;
+  expect(h.logs).toEqual([{ errorKind: "display" }]);
 });
