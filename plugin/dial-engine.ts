@@ -90,7 +90,7 @@ type DialCopy<State, Card> = {
   readonly remembered: string | undefined;
   savedRemembered: string | undefined;
   failures: number;
-  landedSends: number;
+  settledSends: number;
   card: string | undefined;
   cancel: (() => void) | undefined;
   cancelQuiet: (() => void) | undefined;
@@ -120,7 +120,7 @@ export class DialEngine<State, Card, Data = State> {
       remembered,
       savedRemembered: remembered,
       failures: 0,
-      landedSends: 0,
+      settledSends: 0,
       card: undefined,
       cancel: undefined,
       cancelQuiet: undefined,
@@ -308,10 +308,10 @@ export class DialEngine<State, Card, Data = State> {
 
   async #readBack(copy: DialCopy<State, Card>): Promise<void> {
     if (!this.#active(copy)) return;
-    const landedSendsBeforeRead = copy.landedSends;
+    const settledSendsBeforeRead = copy.settledSends;
     const result = await this.#connector.fetch();
     if (!this.#active(copy)) return;
-    if (copy.landedSends === landedSendsBeforeRead) {
+    if (copy.settledSends === settledSendsBeforeRead) {
       this.#applyRead(copy, result);
     }
     await this.#render(copy);
@@ -323,7 +323,7 @@ export class DialEngine<State, Card, Data = State> {
   ): Promise<boolean> {
     const latest = copy.reading;
     if (latest.kind === "unread") return false;
-    copy.landedSends += 1;
+    copy.settledSends += 1;
     switch (latest.send.kind) {
       case "sending":
         copy.reading = { kind: "read", real: data, send: { kind: "idle" } };
@@ -384,7 +384,7 @@ export class DialEngine<State, Card, Data = State> {
       if (!result.ok) {
         this.#cancelGatherTimers(copy);
         this.#ports.log({ errorKind: result.kind });
-        copy.landedSends += 1;
+        copy.settledSends += 1;
         copy.reading = {
           kind: "read",
           real: latest.real,
@@ -402,7 +402,7 @@ export class DialEngine<State, Card, Data = State> {
   async #refresh(copy: DialCopy<State, Card>): Promise<void> {
     if (!this.#active(copy) || copy.fetching) return;
     copy.fetching = true;
-    const landedSendsBeforeRead = copy.landedSends;
+    const settledSendsBeforeRead = copy.settledSends;
     let result: ConnectorResult<Data>;
     try {
       result = await this.#connector.fetch();
@@ -410,7 +410,7 @@ export class DialEngine<State, Card, Data = State> {
       copy.fetching = false;
     }
     if (!this.#active(copy)) return;
-    if (copy.landedSends === landedSendsBeforeRead) {
+    if (copy.settledSends === settledSendsBeforeRead) {
       this.#applyRead(copy, result);
     }
     await this.#render(copy);
