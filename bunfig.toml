@@ -2,9 +2,21 @@ env = false
 
 [install]
 auto = "disable"
-# Temporary: fallow 3.52.0 is younger than the template's 3-day minimum
-# release age until 02:21 AEDT on 5 December 2026. Remove after then.
-minimumReleaseAgeExcludes = ["fallow", "fallow-type-aware"]
+# Temporary, once only: fallow 3.52.0 and its platform binaries are younger
+# than the template's 3-day minimum release age until 02:21 AEDT on
+# 5 December 2026. Remove this whole exclusion after then.
+minimumReleaseAgeExcludes = [
+  "fallow",
+  "fallow-type-aware",
+  "@fallow-cli/darwin-arm64",
+  "@fallow-cli/darwin-x64",
+  "@fallow-cli/linux-arm64-gnu",
+  "@fallow-cli/linux-arm64-musl",
+  "@fallow-cli/linux-x64-gnu",
+  "@fallow-cli/linux-x64-musl",
+  "@fallow-cli/win32-arm64-msvc",
+  "@fallow-cli/win32-x64-msvc",
+]
 
 [test]
 preload = ["./tests/support/test-run-folder.ts"]
