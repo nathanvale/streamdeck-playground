@@ -333,7 +333,7 @@ export function buildLightSet(
           causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
         },
         {
-          message: `Sent brightness ${String(target.value.value)}% to ${lights.join(", ")}; Home Assistant ${how}, so the outcome is unknown.`,
+          message: `Sent brightness ${String(target.value.value)}% to the Room lights; Home Assistant ${how}, so the outcome is unknown.`,
           data: null,
           transaction: outcome.proof,
         },

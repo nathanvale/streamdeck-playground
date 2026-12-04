@@ -68,7 +68,11 @@ async function setAfterSending(
       "40",
       "--json",
     );
-    return { exitCode: ran.exitCode, result: parseEnvelope(ran.stdout) };
+    return {
+      exitCode: ran.exitCode,
+      stdout: ran.stdout,
+      result: parseEnvelope(ran.stdout),
+    };
   } finally {
     ha.close();
     rmSync(folder, { recursive: true, force: true });
@@ -76,10 +80,10 @@ async function setAfterSending(
 }
 
 loopbackTest(
-  "a set that fails after sending is an unknown outcome naming the lights",
+  "a set that fails after sending is an unknown outcome that names no light",
   async () => {
     for (const [, arrange] of afterSending) {
-      const { exitCode, result } = await setAfterSending(arrange);
+      const { exitCode, stdout, result } = await setAfterSending(arrange);
       expect(exitCode).toBe(3);
       expect(result).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
@@ -93,8 +97,9 @@ loopbackTest(
           inventoryComplete: true,
         },
       });
+      expect(String(result.message)).toContain("the Room lights");
       for (const light of roomLights) {
-        expect(String(result.message)).toContain(light);
+        expect(stdout).not.toContain(light);
       }
       expect(result.handoff).toMatchObject({
         inspect: [
