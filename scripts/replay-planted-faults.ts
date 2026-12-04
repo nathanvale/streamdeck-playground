@@ -144,7 +144,12 @@ function copyTree(from: string, to: string): void {
 type Run = { readonly output: string; readonly exitCode: number };
 
 function runIn(copy: string, argv: ReadonlyArray<string>): Run {
-  const run = Bun.spawnSync([...argv], { cwd: copy, env: { ...process.env } });
+  const temp = join(copy, "replay-temp");
+  mkdirSync(temp, { recursive: true });
+  const run = Bun.spawnSync([...argv], {
+    cwd: copy,
+    env: { ...process.env, TMPDIR: temp },
+  });
   return {
     output: `${run.stdout.toString()}\n${run.stderr.toString()}`,
     exitCode: run.exitCode,

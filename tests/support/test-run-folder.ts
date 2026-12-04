@@ -53,9 +53,17 @@ function guard(runFolder: string, testRunProcess: number): void {
 
 const stateBase = testFolder("xdg-state-");
 process.env.XDG_STATE_HOME = stateBase;
-process.on("exit", () =>
-  tryIgnore(() => rmSync(stateBase, { recursive: true, force: true })),
-);
+const removeStateBase = () =>
+  tryIgnore(() => rmSync(stateBase, { recursive: true, force: true }));
+afterAll(removeStateBase);
+process.on("exit", removeStateBase);
+const stopSignals = [
+  ["SIGHUP", 1],
+  ["SIGINT", 2],
+  ["SIGTERM", 15],
+] as const;
+for (const [signal, number] of stopSignals)
+  process.on(signal, () => process.exit(128 + number));
 
 const runFolder = real(process.env[testRunFolderVariable]);
 const temp = real(process.env.TMPDIR);

@@ -1730,5 +1730,34 @@
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
     "red": ["a new first copy starts a fresh reading"]
+  },
+  {
+    "id": "preload-keeps-the-state-folder-after-the-run",
+    "edits": [
+      {
+        "file": "tests/support/test-run-folder.ts",
+        "find": "afterAll(removeStateBase);\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/test-run-folder.test.ts"],
+    "red": [
+      "a plain bun test run leaves no xdg-state folder in the temp folder",
+      "a plain bun test run that fails leaves no xdg-state folder in the temp folder"
+    ]
+  },
+  {
+    "id": "preload-ignores-stop-signals",
+    "edits": [
+      {
+        "file": "tests/support/test-run-folder.ts",
+        "find": "of stopSignals)",
+        "replace": "of stopSignals.slice(0, 0))"
+      }
+    ],
+    "tests": ["tests/test-run-folder.test.ts"],
+    "red": [
+      "a plain bun test run stopped by SIGTERM leaves no xdg-state folder in the temp folder"
+    ]
   }
 ]
