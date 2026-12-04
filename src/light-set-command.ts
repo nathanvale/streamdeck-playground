@@ -1,4 +1,4 @@
-import type { ParsedPath } from "agent-cli-kernel";
+import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { changing, commonCauses, station } from "agent-cli-kernel";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { noEffects, noInput, stationWords } from "./command-defaults.ts";
@@ -17,7 +17,92 @@ import {
   parseLightSetRequest,
   runLightSetRequest,
 } from "./light-set-request.ts";
+import type { LightSetRequest } from "./light-set-request.ts";
 import { lightSetStateRoot } from "./light-setting.ts";
+import type { LightDialSetting } from "./light-setting.ts";
+
+type PreparedLightSet =
+  | {
+      readonly ok: true;
+      readonly request: LightSetRequest;
+      readonly setting: LightDialSetting;
+      readonly token: string;
+    }
+  | {
+      readonly ok: false;
+      readonly causeCode:
+        | "DOMAIN_LIGHT_REFUSED"
+        | "DOMAIN_LIGHT_SETTING_MISSING"
+        | "DOMAIN_LIGHT_SETTING_INVALID"
+        | "DOMAIN_LIGHT_SET_UNAVAILABLE"
+        | "DOMAIN_LIGHT_TOKEN_UNAVAILABLE";
+      readonly message: string;
+    };
+
+async function prepareLightSet(
+  input: {
+    readonly "--brightness": number | undefined;
+    readonly "--power": string | undefined;
+  },
+  environment: Readonly<Record<string, string | undefined>>,
+  programs: ProgramsCapability,
+  parsePath: (value: string) => ParsedPath,
+  hasStateHome: boolean,
+): Promise<PreparedLightSet> {
+  const request = parseLightSetRequest(input["--brightness"], input["--power"]);
+  if (request === undefined) {
+    return {
+      ok: false,
+      causeCode: "DOMAIN_LIGHT_REFUSED",
+      message:
+        "Give either --brightness (1 to 100) or --power (on or off), not both.",
+    };
+  }
+  const loaded = await loadLightSetting(environment);
+  if (!loaded.ok) {
+    return { ok: false, causeCode: loaded.causeCode, message: loaded.message };
+  }
+  if (!hasStateHome) {
+    return {
+      ok: false,
+      causeCode: "DOMAIN_LIGHT_SET_UNAVAILABLE",
+      message: "No state home is set for the light set record.",
+    };
+  }
+  const fetched = await fetchLightToken(programs, loaded.setting, parsePath);
+  if (!fetched.ok) {
+    return {
+      ok: false,
+      causeCode: fetched.causeCode,
+      message: fetched.message,
+    };
+  }
+  return {
+    ok: true,
+    request,
+    setting: fetched.setting,
+    token: fetched.token,
+  };
+}
+
+function outcomeRefusalCause(
+  kind: string,
+):
+  | "DOMAIN_LIGHT_SET_HELD"
+  | "DOMAIN_LIGHT_SET_UNRESOLVED"
+  | "DOMAIN_LIGHT_SET_UNAVAILABLE" {
+  if (kind === "held-lock") return "DOMAIN_LIGHT_SET_HELD";
+  if (kind === "unresolved-case") return "DOMAIN_LIGHT_SET_UNRESOLVED";
+  return "DOMAIN_LIGHT_SET_UNAVAILABLE";
+}
+
+function unconfirmedReason(
+  result: Awaited<ReturnType<typeof runLightSetRequest>> | undefined,
+): string {
+  return result?.ok === false && result.kind === "refused"
+    ? "refused the request"
+    : "could not be reached or did not answer in time";
+}
 
 const lightReadIdentity = "streamdeck-playground.light-read";
 const neverCreatableStateRoot = "/dev/null/streamdeck-playground-light-set";
@@ -238,51 +323,12 @@ export function buildLightSet(
       }),
     ],
     run: async (input, context) => {
-      const request = parseLightSetRequest(
-        input["--brightness"],
-        input["--power"],
-      );
-      if (request === undefined) {
-        return context.result(
-          {
-            commandIdentity: "streamdeck-playground.light-set",
-            causeCode: "DOMAIN_LIGHT_REFUSED",
-          },
-          {
-            message:
-              "Give either --brightness (1 to 100) or --power (on or off), not both.",
-            data: null,
-            effects: noEffects,
-          },
-        );
-      }
-      const loaded = await loadLightSetting(environment);
-      if (!loaded.ok) {
-        return context.result(
-          {
-            commandIdentity: "streamdeck-playground.light-set",
-            causeCode: loaded.causeCode,
-          },
-          { message: loaded.message, data: null, effects: noEffects },
-        );
-      }
-      if (!state.hasStateHome) {
-        return context.result(
-          {
-            commandIdentity: "streamdeck-playground.light-set",
-            causeCode: "DOMAIN_LIGHT_SET_UNAVAILABLE",
-          },
-          {
-            message: "No state home is set for the light set record.",
-            data: null,
-            effects: noEffects,
-          },
-        );
-      }
-      const prepared = await fetchLightToken(
+      const prepared = await prepareLightSet(
+        input,
+        environment,
         context.programs,
-        loaded.setting,
         parsePath,
+        state.hasStateHome,
       );
       if (!prepared.ok) {
         return context.result(
@@ -293,40 +339,37 @@ export function buildLightSet(
           { message: prepared.message, data: null, effects: noEffects },
         );
       }
-      const { setting, token } = prepared;
-      const lights = setting.roomLights.map((light) => light.value);
+      const { request, setting, token } = prepared;
       const sent: {
         value?: Awaited<ReturnType<typeof runLightSetRequest>>;
       } = {};
-      const effectName = lightSetEffect(request);
-      const facts = lightSetFacts(setting.roomName, request);
       const outcome = await state.addon.transaction(
         context.state,
         {
           command: "streamdeck-playground.light-set",
           scope: {
-            resources: lights.map((key) => ({ resource: "light", key })),
+            resources: setting.roomLights.map((light) => ({
+              resource: "light",
+              key: light.value,
+            })),
           },
-          facts,
+          facts: lightSetFacts(setting.roomName, request),
           supersedeUnresolved: true,
         },
         async (transaction) => {
           sent.value = await transaction.record(
-            effectName,
+            lightSetEffect(request),
             () => runLightSetRequest(setting, token, request),
             (result) => Promise.resolve(result.ok),
           );
         },
       );
       if (outcome.kind !== "ran") {
-        const causeCode =
-          outcome.kind === "held-lock"
-            ? "DOMAIN_LIGHT_SET_HELD"
-            : outcome.kind === "unresolved-case"
-              ? "DOMAIN_LIGHT_SET_UNRESOLVED"
-              : "DOMAIN_LIGHT_SET_UNAVAILABLE";
         return context.result(
-          { commandIdentity: "streamdeck-playground.light-set", causeCode },
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: outcomeRefusalCause(outcome.kind),
+          },
           {
             message: `Nothing was set: ${outcome.kind}.`,
             data: null,
@@ -334,7 +377,6 @@ export function buildLightSet(
           },
         );
       }
-      const result = sent.value;
       if (outcome.proof.transactionState === "unchanged") {
         return context.result(
           {
@@ -348,6 +390,7 @@ export function buildLightSet(
           },
         );
       }
+      const result = sent.value;
       if (outcome.proof.transactionState === "completed" && result?.ok) {
         return context.result(
           {
@@ -361,17 +404,16 @@ export function buildLightSet(
           },
         );
       }
-      const how =
-        result?.ok === false && result.kind === "refused"
-          ? "refused the request"
-          : "could not be reached or did not answer in time";
       return context.result(
         {
           commandIdentity: "streamdeck-playground.light-set",
           causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
         },
         {
-          message: lightSetUnconfirmedMessage(request, how),
+          message: lightSetUnconfirmedMessage(
+            request,
+            unconfirmedReason(result),
+          ),
           data: null,
           transaction: outcome.proof,
         },

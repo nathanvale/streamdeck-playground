@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { brightnessStep } from "../plugin/brands.ts";
+import type { BrightnessStep } from "../plugin/brands.ts";
 import { DialEngine } from "../plugin/dial-engine.ts";
 import type {
   ConnectorResult,
   DeckActionCopy,
   DialEngineLog,
+  TurnResult,
 } from "../plugin/dial-engine.ts";
 import { lightCard } from "../plugin/light-card.ts";
 import type { LightCard } from "../plugin/light-card.ts";
@@ -125,39 +127,48 @@ test("turnLight scales proportionally for a multi-Click Turn and starts from the
   });
 });
 
+function assertTurnedStateBounds(turned: TurnResult<LightState>): void {
+  if (turned.kind !== "changed") return;
+  if (turned.next.power === "on") {
+    expect(turned.next.brightness.value).toBeGreaterThanOrEqual(1);
+    expect(turned.next.brightness.value).toBeLessThanOrEqual(100);
+    return;
+  }
+  expect(turned.next).toEqual({ roomName: "Study", power: "off" });
+}
+
+function turnedBrightnessLevel(
+  turned: TurnResult<LightState>,
+  start: number,
+): number {
+  if (turned.kind === "unchanged") return start;
+  return turned.next.power === "on" ? turned.next.brightness.value : 0;
+}
+
+function assertMonotonicTurns(start: number, step: BrightnessStep): void {
+  const state: LightState = {
+    roomName: "Study",
+    power: "on",
+    brightness: mustPercent(start),
+  };
+  let previous = 0;
+  for (let delta = -25; delta <= 25; delta += 1) {
+    const turned = turnLight(state, mustClicks(delta), step);
+    assertTurnedStateBounds(turned);
+    const resultLevel = turnedBrightnessLevel(turned, start);
+    expect(resultLevel).toBeGreaterThanOrEqual(0);
+    expect(resultLevel).toBeLessThanOrEqual(100);
+    expect(resultLevel).toBeGreaterThanOrEqual(previous);
+    previous = resultLevel;
+  }
+}
+
 test("property: counter-clockwise Turn gives at least 1 percent on or exact off, never 0 percent on, and Turn is monotonic", () => {
   for (const stepValue of [1, 5, 10]) {
     const step = brightnessStep(stepValue);
     if (!step.ok) throw new Error("invalid step");
-
     for (let start = 1; start <= 100; start += 9) {
-      const state: LightState = {
-        roomName: "Study",
-        power: "on",
-        brightness: mustPercent(start),
-      };
-      let previous = 0;
-      for (let delta = -25; delta <= 25; delta += 1) {
-        const turned = turnLight(state, mustClicks(delta), step.value);
-        if (turned.kind === "changed") {
-          if (turned.next.power === "on") {
-            expect(turned.next.brightness.value).toBeGreaterThanOrEqual(1);
-            expect(turned.next.brightness.value).toBeLessThanOrEqual(100);
-          } else {
-            expect(turned.next).toEqual({ roomName: "Study", power: "off" });
-          }
-        }
-        const resultLevel =
-          turned.kind === "changed"
-            ? turned.next.power === "on"
-              ? turned.next.brightness.value
-              : 0
-            : start;
-        expect(resultLevel).toBeGreaterThanOrEqual(0);
-        expect(resultLevel).toBeLessThanOrEqual(100);
-        expect(resultLevel).toBeGreaterThanOrEqual(previous);
-        previous = resultLevel;
-      }
+      assertMonotonicTurns(start, step.value);
     }
   }
 });
