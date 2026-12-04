@@ -118,7 +118,7 @@ loopbackTest(
       );
       expect(read.exitCode).toBe(0);
       const parsed: unknown = JSON.parse(read.stdout);
-      const result =
+      const result: unknown =
         typeof parsed === "object" && parsed !== null
           ? Reflect.get(parsed, "result")
           : undefined;
