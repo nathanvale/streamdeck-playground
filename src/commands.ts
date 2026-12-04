@@ -1,5 +1,6 @@
 import type { CauseTable, ParsedPath } from "agent-cli-kernel";
 import { command, commonCauses, contractFor, station } from "agent-cli-kernel";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { join } from "node:path";
 import {
   noEffects,
@@ -8,11 +9,8 @@ import {
   stationWords,
   succeeded,
 } from "./command-defaults.ts";
-import {
-  buildLightRead,
-  buildLightSet,
-  lightCauses,
-} from "./light-commands.ts";
+import { buildLightRead, lightCauses } from "./light-commands.ts";
+import { buildLightSet, lightSetState } from "./light-set-command.ts";
 import { readRoster } from "./people-roster.ts";
 
 const causes = {
@@ -157,16 +155,17 @@ const people = command({
 function buildCommands(
   environment: Readonly<Record<string, string | undefined>>,
   parsePath: (value: string) => ParsedPath,
+  lightState: ReturnType<typeof lightSetState>,
 ) {
   return [
     status,
     people,
     buildLightRead(environment, parsePath),
-    buildLightSet(environment, parsePath),
+    buildLightSet(environment, parsePath, lightState),
   ] as const;
 }
 
-export function streamdeckContract(
+export function streamdeckCli(
   environment: Readonly<Record<string, string | undefined>>,
 ) {
   const boundary: { parsePath?: (value: string) => ParsedPath } = {};
@@ -176,16 +175,28 @@ export function streamdeckContract(
     }
     return boundary.parsePath(value);
   };
+  const lightState = lightSetState(environment);
   const contract = contractFor({
     cli: "streamdeck-playground",
-    commands: buildCommands(environment, parseExecutable),
+    commands: buildCommands(environment, parseExecutable, lightState),
     causes,
-    installedAddons: ["programs"],
+    state: lightState.descriptor,
+    installedAddons: ["state", "programs"],
   });
   boundary.parsePath = contract.boundary.path;
-  return contract;
+  return {
+    contract,
+    setup: {
+      addons: { programs: programsAddon() },
+      emergencyRecord: lightState.emergencyRecord,
+    },
+  };
 }
 
-export const commands = buildCommands({}, () => {
-  throw new Error("contract-not-initialized");
-});
+export const commands = buildCommands(
+  {},
+  () => {
+    throw new Error("contract-not-initialized");
+  },
+  lightSetState({}),
+);

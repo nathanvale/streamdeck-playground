@@ -19,6 +19,7 @@ export type FakeHomeAssistant = {
   readonly authHeaders: string[];
   readonly turnOnCalls: TurnOnCall[];
   setFailStatus: (status: number | undefined) => void;
+  setSilentTurnOn: (silent: boolean) => void;
   close: () => void;
 };
 
@@ -79,6 +80,7 @@ export function startFakeHomeAssistant(
   const authHeaders: string[] = [];
   const turnOnCalls: TurnOnCall[] = [];
   let failStatus: number | undefined;
+  let silentTurnOn = false;
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -100,6 +102,7 @@ export function startFakeHomeAssistant(
         request.method === "POST" &&
         pathname === "/api/services/light/turn_on"
       ) {
+        if (silentTurnOn) return new Promise<Response>(() => {});
         return handleTurnOn(lights, turnOnCalls, request);
       }
       return new Response("not found", { status: 404 });
@@ -113,6 +116,9 @@ export function startFakeHomeAssistant(
     turnOnCalls,
     setFailStatus: (status) => {
       failStatus = status;
+    },
+    setSilentTurnOn: (silent) => {
+      silentTurnOn = silent;
     },
     close: () => {
       void server.stop(true);
@@ -191,6 +197,9 @@ export function parseEnvelope(stdout: string): {
   readonly data: unknown;
   readonly repairAction: unknown;
   readonly message: unknown;
+  readonly transactionState: unknown;
+  readonly effects: unknown;
+  readonly handoff: unknown;
 } {
   const parsed: unknown = JSON.parse(stdout);
   const result: unknown =
@@ -206,6 +215,12 @@ export function parseEnvelope(stdout: string): {
     outcome: Reflect.get(result, "outcome"),
     data: Reflect.get(result, "data"),
     repairAction: Reflect.get(result, "repairAction"),
-    message: Reflect.get(result, "message"),
+    message:
+      typeof parsed === "object" && parsed !== null
+        ? Reflect.get(parsed, "message")
+        : undefined,
+    transactionState: Reflect.get(result, "transactionState"),
+    effects: Reflect.get(result, "effects"),
+    handoff: Reflect.get(result, "handoff"),
   };
 }

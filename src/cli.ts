@@ -1,9 +1,6 @@
 import { runProcess } from "agent-cli-kernel";
-import { programsAddon } from "agent-cli-kernel/addons/programs";
-import { streamdeckContract } from "./commands.ts";
+import { streamdeckCli } from "./commands.ts";
 
-const contract = streamdeckContract(process.env);
+const { contract, setup } = streamdeckCli(process.env);
 
-await runProcess(contract, {
-  addons: { programs: programsAddon() },
-})(process.argv.slice(2));
+await runProcess(contract, setup)(process.argv.slice(2));

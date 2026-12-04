@@ -111,7 +111,7 @@ loopbackTest(
       });
 
       const up = await invokeLight(
-        { XDG_CONFIG_HOME: folder },
+        { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder },
         "light",
         "set",
         "--brightness",
@@ -124,12 +124,12 @@ loopbackTest(
       });
       expect(parseEnvelope(up.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
-        causeCode: "SUCCESS_UNCHANGED",
+        causeCode: "SUCCESS_COMPLETED",
         data: { roomName: "Study", power: "on", brightnessPercent: 45 },
       });
 
       const down = await invokeLight(
-        { XDG_CONFIG_HOME: folder },
+        { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder },
         "light",
         "set",
         "--brightness",
@@ -139,7 +139,7 @@ loopbackTest(
       expect(down.exitCode).toBe(0);
       expect(parseEnvelope(down.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
-        causeCode: "SUCCESS_UNCHANGED",
+        causeCode: "SUCCESS_COMPLETED",
         data: { roomName: "Study", power: "on", brightnessPercent: 35 },
       });
       expect(ha.turnOnCalls).toEqual([
@@ -231,7 +231,7 @@ test("light read refuses when the token wrapper fails or prints nothing, naming 
 });
 
 loopbackTest(
-  "light read and set refuse when Home Assistant returns an HTTP error, naming the repair",
+  "light read refuses and light set is unconfirmed when Home Assistant returns an HTTP error",
   async () => {
     const folder = testFolder("light-refused-");
     const ha = startFakeHomeAssistant({
@@ -262,7 +262,7 @@ loopbackTest(
       });
 
       const setRes = await invokeLight(
-        { XDG_CONFIG_HOME: folder },
+        { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder },
         "light",
         "set",
         "--brightness",
@@ -272,8 +272,8 @@ loopbackTest(
       expect(setRes.exitCode).toBe(3);
       expect(parseEnvelope(setRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
-        causeCode: "DOMAIN_LIGHT_REFUSED",
-        outcome: "refused",
+        causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
+        outcome: "failed",
         data: null,
       });
     } finally {
@@ -284,7 +284,7 @@ loopbackTest(
 );
 
 loopbackTest(
-  "light read and set refuse when Home Assistant is unreachable on a closed port, never printing a state",
+  "light read refuses and light set is unconfirmed when Home Assistant is unreachable on a closed port, never printing a state",
   async () => {
     const folder = testFolder("light-unreachable-");
     const closedUrl = await closedPortUrl();
@@ -312,7 +312,7 @@ loopbackTest(
       });
 
       const setRes = await invokeLight(
-        { XDG_CONFIG_HOME: folder },
+        { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder },
         "light",
         "set",
         "--brightness",
@@ -322,8 +322,8 @@ loopbackTest(
       expect(setRes.exitCode).toBe(3);
       expect(parseEnvelope(setRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
-        causeCode: "DOMAIN_LIGHT_UNREACHABLE",
-        outcome: "refused",
+        causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
+        outcome: "failed",
         data: null,
       });
     } finally {

@@ -337,6 +337,42 @@ test("lightCliRunner runs the CLI by absolute path and maps refusal causes to Co
   ]);
 });
 
+test("lightCliRunner reads a completed light set as success and an unconfirmed light set as a failed send", async () => {
+  const answers = [
+    {
+      causeCode: "SUCCESS_COMPLETED",
+      data: { roomName: "Study", power: "on", brightnessPercent: 55 },
+    },
+    { causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED", data: null },
+  ];
+  const runner = lightCliRunner(
+    "/example/bin/bun",
+    "/example/src/cli.ts",
+    () => {
+      const answer = answers.shift();
+      return Promise.resolve({
+        stdout: JSON.stringify({
+          result: {
+            commandIdentity: "streamdeck-playground.light-set",
+            ...answer,
+          },
+        }),
+      });
+    },
+  );
+  const target = {
+    roomName: "Study",
+    power: "on",
+    brightness: mustPercent(55),
+  } as const;
+
+  expect(await runner.set(target)).toEqual({
+    ok: true,
+    data: { roomName: "Study", power: "on", brightness: mustPercent(55) },
+  });
+  expect(await runner.set(target)).toEqual({ ok: false, kind: "refused" });
+});
+
 test("lightCliRunner maps a missing or invalid tokenReference from the real CLI to token and DialEngine logs errorKind token", async () => {
   const folder = testFolder("light-runner-token-");
   try {

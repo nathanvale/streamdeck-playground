@@ -28,6 +28,15 @@ export const refusedRow = {
   guidance: "next",
 } as const;
 
+export const handoffRow = {
+  outcome: "refused",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "handoff",
+} as const;
+
 export const stationWords = {
   retryDelayPolicy: { kind: "none" },
   reachability: "required",

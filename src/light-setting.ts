@@ -32,6 +32,14 @@ export function lightSettingPath(
   );
 }
 
+export function lightSetStateRoot(
+  environment: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const stateHome = xdgBaseFolder(environment, "state");
+  if (stateHome === undefined) return undefined;
+  return join(stateHome, "my-agent-dojo", "streamdeck-playground", "light-set");
+}
+
 function nonEmptyString(source: object, field: string): string | undefined {
   const raw: unknown = Reflect.get(source, field);
   if (typeof raw !== "string") return undefined;

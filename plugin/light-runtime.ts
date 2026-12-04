@@ -69,7 +69,11 @@ function parseCliEnvelope(
     return { ok: false, kind: "refused" };
   }
   const causeCode: unknown = Reflect.get(result, "causeCode");
-  if (causeCode !== "SUCCESS_UNCHANGED") {
+  const successCause =
+    expectedIdentity === "streamdeck-playground.light-set"
+      ? "SUCCESS_COMPLETED"
+      : "SUCCESS_UNCHANGED";
+  if (causeCode !== successCause) {
     return { ok: false, kind: mapCauseCode(causeCode) };
   }
   const wire = parseWireOutput(Reflect.get(result, "data"));
