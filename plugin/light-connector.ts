@@ -4,8 +4,8 @@ import {
   minBrightnessPercent,
 } from "../src/light-brands.ts";
 import type { BrightnessPercent } from "../src/light-brands.ts";
-import { brightnessStep } from "./brands.ts";
-import type { BrightnessStep, Clicks } from "./brands.ts";
+import { brightnessStep, milliseconds } from "./brands.ts";
+import type { BrightnessStep, Clicks, Milliseconds } from "./brands.ts";
 import type {
   Connector,
   ConnectorErrorKind,
@@ -33,12 +33,27 @@ type LightConnectorPorts = {
   readonly set: (target: LightState) => Promise<ConnectorResult<LightState>>;
   readonly log: (event: LightLog) => void;
   readonly step?: BrightnessStep;
+  readonly sendQuietPeriod?: Milliseconds;
+  readonly sendInterval?: Milliseconds;
 };
 
 const layoutPath = "layouts/light-card.json";
 const initialStep = brightnessStep(5);
 if (!initialStep.ok) throw new Error("invalid-default-brightness-step");
 export const defaultBrightnessStep: BrightnessStep = initialStep.value;
+
+const initialSendQuietPeriod = milliseconds(300);
+if (!initialSendQuietPeriod.ok) {
+  throw new Error("invalid-default-send-quiet-period");
+}
+export const defaultSendQuietPeriod: Milliseconds =
+  initialSendQuietPeriod.value;
+
+const initialSendInterval = milliseconds(300);
+if (!initialSendInterval.ok) {
+  throw new Error("invalid-default-send-interval");
+}
+export const defaultSendInterval: Milliseconds = initialSendInterval.value;
 
 function clampBrightness(value: number): BrightnessPercent {
   const clamped = Math.min(
@@ -125,6 +140,10 @@ export function lightConnector(
     },
     send(target) {
       return ports.set(target);
+    },
+    sendGathering: {
+      sendQuietPeriod: ports.sendQuietPeriod ?? defaultSendQuietPeriod,
+      sendInterval: ports.sendInterval ?? defaultSendInterval,
     },
     press: async () => {},
     tap: async () => {},

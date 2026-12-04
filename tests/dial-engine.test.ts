@@ -3,6 +3,7 @@ import type { ConnectorResult } from "../plugin/dial-engine.ts";
 import {
   deferred,
   fakeHarness,
+  makeSendGathering,
   mustActionId,
   mustClicks,
 } from "./support/dial-engine-harness.ts";
@@ -460,5 +461,40 @@ test("T2: a throwing card surfaces as a bug instead of logging a display error",
   expect(caught).toBeInstanceOf(Error);
   expect(caught instanceof Error ? caught.message : "").toBe("card-bug");
   expect(h.logs).toEqual([]);
+  h.engine.disappear(a.id);
+});
+
+test("gathers fast Clicks into one send after quiet period or interval and reads back after each send", async () => {
+  const sent: number[] = [];
+  let device: FakeState = { value: 1, tag: "v1" };
+  const h = fakeHarness({
+    fetch: () => Promise.resolve({ ok: true, data: device }),
+    send: (target) => {
+      sent.push(target.value);
+      device = { value: target.value, tag: `real${String(target.value)}` };
+      return Promise.resolve({ ok: true, data: target });
+    },
+    sendGathering: makeSendGathering(150, 300),
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+  await h.engine.turn(a.id, mustClicks(2));
+  await h.advance(50);
+  await h.engine.turn(a.id, mustClicks(3));
+  await h.advance(149);
+  expect(sent).toEqual([]);
+  await h.advance(1);
+  await a.waitForCard("real6");
+  expect(sent).toEqual([6]);
+  expect(h.readEvents).toEqual(["ok:v1", "ok:real6"]);
+  for (const gap of [120, 120, 59]) {
+    await h.engine.turn(a.id, mustClicks(1));
+    await h.advance(gap);
+  }
+  expect(sent).toEqual([6]);
+  await h.advance(1);
+  await a.waitForCard("real9");
+  expect(sent).toEqual([6, 9]);
+  expect(h.readEvents).toEqual(["ok:v1", "ok:real6", "ok:real9"]);
   h.engine.disappear(a.id);
 });

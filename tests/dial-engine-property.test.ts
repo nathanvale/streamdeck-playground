@@ -7,6 +7,11 @@ import type {
   ConnectorResult,
   DeckActionCopy,
 } from "../plugin/dial-engine.ts";
+import {
+  fakeHarness,
+  makeSendGathering,
+} from "./support/dial-engine-harness.ts";
+import type { FakeState } from "./support/dial-engine-harness.ts";
 
 type SequenceState = {
   readonly value: number;
@@ -344,4 +349,103 @@ test("property: random sequences with send never call setFeedback after disappea
   expect(maxOutstandingPerCopy).toBeGreaterThan(0);
   expect(maxOutstandingPerCopy).toBeLessThanOrEqual(1);
   expect(violations).toEqual([]);
+});
+
+function clampLevel(value: number): number {
+  return Math.min(100, Math.max(1, value));
+}
+
+async function runSpinProperty(seed: number): Promise<{
+  sends: number;
+  readBacks: number;
+}> {
+  const nextRandom = mulberry32(seed);
+  const interval = 300;
+  const quietPeriod = 300;
+  const start = 1 + Math.floor(nextRandom() * 100);
+  const direction = nextRandom() < 0.5 ? 1 : -1;
+  const turnCount = 1 + Math.floor(nextRandom() * 20);
+  const events: Array<"send" | "read"> = [];
+  const sentTargets: FakeState[] = [];
+  let device: FakeState = { value: start, tag: `v${String(start)}` };
+  let appeared = false;
+
+  const h = fakeHarness({
+    fetch: () => {
+      if (appeared) events.push("read");
+      return Promise.resolve({ ok: true, data: device });
+    },
+    turn: (state, delta) => {
+      const next = clampLevel(state.value + delta);
+      if (next === state.value) return { kind: "unchanged" };
+      return {
+        kind: "changed",
+        next: { value: next, tag: `v${String(next)}` },
+      };
+    },
+    send: (target) => {
+      sentTargets.push(target);
+      device = { value: target.value, tag: `real${String(target.value)}` };
+      events.push("send");
+      return Promise.resolve({ ok: true, data: target });
+    },
+    sendGathering: makeSendGathering(quietPeriod, interval),
+  });
+
+  const a = h.makeCopy("spin");
+  await h.engine.appear(a.action);
+  appeared = true;
+
+  let totalClicks = 0;
+  let duration = 0;
+  for (let index = 0; index < turnCount; index += 1) {
+    if (index > 0) {
+      const gap = Math.floor(nextRandom() * 350);
+      duration += gap;
+      await h.advance(gap);
+    }
+    const magnitude = 1 + Math.floor(nextRandom() * 6);
+    const delta = direction * magnitude;
+    totalClicks += delta;
+    await h.engine.turn(a.id, mustClicks(delta));
+  }
+
+  const expectedTarget = clampLevel(start + totalClicks);
+  await h.advance(quietPeriod + interval);
+  if (expectedTarget !== start) {
+    await a.waitForCard(`real${String(expectedTarget)}`);
+  }
+
+  const maxAllowedSends = Math.floor(duration / interval) + 1;
+  expect(sentTargets.length).toBeLessThanOrEqual(maxAllowedSends);
+  if (expectedTarget !== start) {
+    expect(sentTargets.length).toBeGreaterThan(0);
+    expect(sentTargets.at(-1)?.value).toBe(expectedTarget);
+    expect(a.cards.at(-1)).toEqual({
+      label: `real${String(expectedTarget)}`,
+      stale: false,
+    });
+  }
+  const sendCount = events.filter((event) => event === "send").length;
+  const readCount = events.filter((event) => event === "read").length;
+  expect(readCount).toBe(sendCount);
+  for (let index = 0; index < events.length; index += 2) {
+    expect(events[index]).toBe("send");
+    expect(events[index + 1]).toBe("read");
+  }
+
+  h.engine.disappear(a.id);
+  return { sends: sendCount, readBacks: readCount };
+}
+
+test("property: random spins bound sends by duration/interval + 1, match clamped sum, and read back after every landed send", async () => {
+  let totalSends = 0;
+  let totalReadBacks = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const result = await runSpinProperty(seed);
+    totalSends += result.sends;
+    totalReadBacks += result.readBacks;
+  }
+  expect(totalSends).toBeGreaterThan(0);
+  expect(totalReadBacks).toBe(totalSends);
 });

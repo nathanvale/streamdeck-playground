@@ -1,4 +1,4 @@
-import { actionId, clicks } from "../../plugin/brands.ts";
+import { actionId, clicks, milliseconds } from "../../plugin/brands.ts";
 import type { ActionId, Clicks, Milliseconds } from "../../plugin/brands.ts";
 import { DialEngine } from "../../plugin/dial-engine.ts";
 import type {
@@ -7,7 +7,9 @@ import type {
   DeckActionCopy,
   DialCopyState,
   DialEngineLog,
+  SendGathering,
   TapKind,
+  TurnResult,
 } from "../../plugin/dial-engine.ts";
 
 export type FakeState = { readonly value: number; readonly tag: string };
@@ -41,6 +43,29 @@ export function mustClicks(value: number): Clicks {
   return result.value;
 }
 
+function mustMilliseconds(value: number): Milliseconds {
+  const result = milliseconds(value);
+  if (!result.ok) throw new Error(`invalid milliseconds: ${String(value)}`);
+  return result.value;
+}
+
+export function makeSendGathering(
+  quietMs: number,
+  intervalMs: number,
+): SendGathering {
+  return {
+    sendQuietPeriod: mustMilliseconds(quietMs),
+    sendInterval: mustMilliseconds(intervalMs),
+  };
+}
+
+type ScheduledTimer = {
+  readonly id: number;
+  readonly dueAt: number;
+  readonly callback: () => Promise<void>;
+  active: boolean;
+};
+
 export function fakeHarness(options?: {
   fetch?: () => Promise<ConnectorResult<FakeState>>;
   merge?: (
@@ -53,10 +78,15 @@ export function fakeHarness(options?: {
     remembered: string | undefined,
     freshness: "fresh" | "stale",
   ) => FakeCard;
+  turn?: (state: FakeState, delta: Clicks) => TurnResult<FakeState>;
   send?: (target: FakeState) => Promise<ConnectorResult<FakeState>>;
+  sendGathering?: SendGathering;
 }) {
   let nextRead: () => Promise<ConnectorResult<FakeState>> = () =>
     Promise.resolve({ ok: true, data: { value: 1, tag: "v1" } });
+  let clock = 0;
+  let nextTimerId = 1;
+  const timers: ScheduledTimer[] = [];
   const logs: DialEngineLog[] = [];
   const readEvents: string[] = [];
   const scheduled = new Set<() => Promise<void>>();
@@ -75,15 +105,17 @@ export function fakeHarness(options?: {
       readEvents.push(`fail:${kind}`);
     },
     turn: (state, delta) =>
-      delta === 0
-        ? { kind: "unchanged" }
-        : {
-            kind: "changed",
-            next: {
-              value: state.value + delta,
-              tag: `v${String(state.value + delta)}`,
+      options?.turn
+        ? options.turn(state, delta)
+        : delta === 0
+          ? { kind: "unchanged" }
+          : {
+              kind: "changed",
+              next: {
+                value: state.value + delta,
+                tag: `v${String(state.value + delta)}`,
+              },
             },
-          },
     press: (state) => {
       pressed.push(state);
       return Promise.resolve();
@@ -102,14 +134,24 @@ export function fakeHarness(options?: {
           },
     remember: (state) => state.tag,
     ...(options?.send ? { send: options.send } : {}),
+    ...(options?.sendGathering ? { sendGathering: options.sendGathering } : {}),
   };
   const engine = new DialEngine(
     {
       log: (event) => logs.push(event),
       schedule: (callback, delay) => {
+        const entry: ScheduledTimer = {
+          id: nextTimerId,
+          dueAt: clock + delay,
+          callback,
+          active: true,
+        };
+        nextTimerId += 1;
+        timers.push(entry);
         scheduled.add(callback);
         delays.push(delay);
         return () => {
+          entry.active = false;
           scheduled.delete(callback);
         };
       },
@@ -124,6 +166,16 @@ export function fakeHarness(options?: {
     const cards: FakeCard[] = [];
     const layouts: string[] = [];
     const saved: string[] = [];
+    const cardWaiters: Array<{ label: string; resolve: () => void }> = [];
+    const notifyWaiters = (label: string): void => {
+      for (let index = cardWaiters.length - 1; index >= 0; index -= 1) {
+        const waiter = cardWaiters[index];
+        if (waiter && waiter.label === label) {
+          cardWaiters.splice(index, 1);
+          waiter.resolve();
+        }
+      }
+    };
     const action: DeckActionCopy<FakeCard> = {
       id,
       setFeedbackLayout: (layout) => {
@@ -132,6 +184,7 @@ export function fakeHarness(options?: {
       },
       setFeedback: (card) => {
         cards.push(card);
+        notifyWaiters(card.label);
         return Promise.resolve();
       },
       saveRemembered: (value) => {
@@ -140,7 +193,35 @@ export function fakeHarness(options?: {
       },
       ...overrides,
     };
-    return { id, action, cards, layouts, saved };
+    const waitForCard = (label: string): Promise<void> => {
+      if (cards.at(-1)?.label === label) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        cardWaiters.push({ label, resolve });
+      });
+    };
+    return { id, action, cards, layouts, saved, waitForCard };
+  }
+  async function advance(ms: number): Promise<void> {
+    const target = clock + ms;
+    while (true) {
+      let earliest: ScheduledTimer | undefined;
+      for (const timer of timers) {
+        if (!timer.active || timer.dueAt > target) continue;
+        if (
+          earliest === undefined ||
+          timer.dueAt < earliest.dueAt ||
+          (timer.dueAt === earliest.dueAt && timer.id < earliest.id)
+        ) {
+          earliest = timer;
+        }
+      }
+      if (earliest === undefined) break;
+      earliest.active = false;
+      scheduled.delete(earliest.callback);
+      clock = earliest.dueAt;
+      await earliest.callback();
+    }
+    clock = target;
   }
   return {
     engine,
@@ -151,12 +232,14 @@ export function fakeHarness(options?: {
     delays,
     pressed,
     tapped,
+    advance,
     setRead: (fn: () => Promise<ConnectorResult<FakeState>>) => {
       nextRead = fn;
     },
     tick: async () => {
       const callbacks = [...scheduled];
       scheduled.clear();
+      for (const timer of timers) timer.active = false;
       for (const callback of callbacks) await callback();
     },
   };

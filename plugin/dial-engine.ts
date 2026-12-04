@@ -1,5 +1,18 @@
 import { milliseconds } from "./brands.ts";
 import type { ActionId, Clicks, Milliseconds } from "./brands.ts";
+import {
+  assertNever,
+  nextSendOnGatheredTurn,
+  nextSendOnImmediateTurn,
+  shownState,
+} from "./dial-send-state.ts";
+import type {
+  CopyReading,
+  DialCopyState,
+  SendProgress,
+} from "./dial-send-state.ts";
+
+export type { DialCopyState };
 
 export type ConnectorErrorKind =
   | "feed"
@@ -18,10 +31,6 @@ export type DialEngineLog = {
 
 export type TapKind = "short" | "long";
 export type CardFreshness = "fresh" | "stale";
-
-export type DialCopyState<State> =
-  | { readonly kind: "unread" }
-  | { readonly kind: "read"; readonly state: State };
 
 export type TurnResult<State> =
   | { readonly kind: "unchanged" }
@@ -42,6 +51,11 @@ export type DeckActionCopy<Card> = {
   readonly saveRemembered: (value: string) => Promise<void>;
 };
 
+export type SendGathering = {
+  readonly sendQuietPeriod: Milliseconds;
+  readonly sendInterval: Milliseconds;
+};
+
 export type Connector<State, Card, Data = State> = {
   readonly layout: string;
   readonly fetch: () => Promise<ConnectorResult<Data>>;
@@ -54,6 +68,7 @@ export type Connector<State, Card, Data = State> = {
   readonly onReadFailure?: (kind: ConnectorErrorKind) => void;
   readonly turn: (state: State, delta: Clicks) => TurnResult<State>;
   readonly send?: (target: State) => Promise<ConnectorResult<State>>;
+  readonly sendGathering?: SendGathering;
   readonly press: (state: State) => Promise<void>;
   readonly tap: (state: State, kind: TapKind) => Promise<void>;
   readonly card: (
@@ -69,59 +84,20 @@ if (!defaultRefresh.ok) throw new Error("invalid-refresh-milliseconds");
 const refreshMilliseconds: Milliseconds = defaultRefresh.value;
 const staleFailureThreshold = 2;
 
-type SendProgress<State> =
-  | { readonly kind: "idle" }
-  | { readonly kind: "sending"; readonly inFlight: State }
-  | {
-      readonly kind: "queued";
-      readonly inFlight: State;
-      readonly queued: State;
-    };
-
-type CopyReading<State> =
-  | { readonly kind: "unread" }
-  | {
-      readonly kind: "read";
-      readonly real: State;
-      readonly send: SendProgress<State>;
-    };
-
 type DialCopy<State, Card> = {
   readonly action: DeckActionCopy<Card>;
   reading: CopyReading<State>;
   readonly remembered: string | undefined;
   savedRemembered: string | undefined;
   failures: number;
-  landedSends: number;
+  settledSends: number;
   card: string | undefined;
   cancel: (() => void) | undefined;
+  cancelQuiet: (() => void) | undefined;
+  cancelInterval: (() => void) | undefined;
   fetching: boolean;
   rendering: Promise<void>;
 };
-
-function assertNever(value: never): never {
-  throw new Error(`unexpected-variant:${String(value)}`);
-}
-
-function shownState<State>(reading: CopyReading<State>): DialCopyState<State> {
-  switch (reading.kind) {
-    case "unread":
-      return { kind: "unread" };
-    case "read":
-      switch (reading.send.kind) {
-        case "idle":
-          return { kind: "read", state: reading.real };
-        case "sending":
-          return { kind: "read", state: reading.send.inFlight };
-        case "queued":
-          return { kind: "read", state: reading.send.queued };
-        default:
-          return assertNever(reading.send satisfies never);
-      }
-    default:
-      return assertNever(reading satisfies never);
-  }
-}
 
 export class DialEngine<State, Card, Data = State> {
   readonly #ports: DialEnginePorts;
@@ -144,9 +120,11 @@ export class DialEngine<State, Card, Data = State> {
       remembered,
       savedRemembered: remembered,
       failures: 0,
-      landedSends: 0,
+      settledSends: 0,
       card: undefined,
       cancel: undefined,
+      cancelQuiet: undefined,
+      cancelInterval: undefined,
       fetching: false,
       rendering: Promise.resolve(),
     };
@@ -161,7 +139,11 @@ export class DialEngine<State, Card, Data = State> {
   }
 
   disappear(id: ActionId): void {
-    this.#copies.get(id)?.cancel?.();
+    const copy = this.#copies.get(id);
+    if (copy) {
+      copy.cancel?.();
+      this.#cancelGatherTimers(copy);
+    }
     this.#copies.delete(id);
   }
 
@@ -190,7 +172,7 @@ export class DialEngine<State, Card, Data = State> {
       await this.#render(copy);
       return;
     }
-    const startFlush = this.#enqueueSend(copy, turned.next);
+    const startFlush = this.#enqueueSend(copy, turned.next, send);
     await this.#render(copy);
     if (startFlush) void this.#flushSend(copy, send);
   }
@@ -215,40 +197,170 @@ export class DialEngine<State, Card, Data = State> {
     return this.#copies.get(copy.action.id) === copy;
   }
 
-  #enqueueSend(copy: DialCopy<State, Card>, next: State): boolean {
-    if (copy.reading.kind === "unread") return false;
-    switch (copy.reading.send.kind) {
+  #gatherTiming(): SendGathering | undefined {
+    const gathering = this.#connector.sendGathering;
+    if (
+      gathering === undefined ||
+      gathering.sendQuietPeriod === 0 ||
+      gathering.sendInterval === 0
+    ) {
+      return undefined;
+    }
+    return gathering;
+  }
+
+  #cancelGatherTimers(copy: DialCopy<State, Card>): void {
+    copy.cancelQuiet?.();
+    copy.cancelQuiet = undefined;
+    copy.cancelInterval?.();
+    copy.cancelInterval = undefined;
+  }
+
+  #armGatherTimers(
+    copy: DialCopy<State, Card>,
+    send: (target: State) => Promise<ConnectorResult<State>>,
+    timing: SendGathering,
+    resetInterval: boolean,
+  ): void {
+    copy.cancelQuiet?.();
+    copy.cancelQuiet = this.#ports.schedule(
+      () => this.#onGatherDue(copy, send),
+      timing.sendQuietPeriod,
+    );
+    if (resetInterval) {
+      copy.cancelInterval?.();
+      copy.cancelInterval = this.#ports.schedule(
+        () => this.#onGatherDue(copy, send),
+        timing.sendInterval,
+      );
+    }
+  }
+
+  #onGatherDue(
+    copy: DialCopy<State, Card>,
+    send: (target: State) => Promise<ConnectorResult<State>>,
+  ): Promise<void> {
+    if (!this.#active(copy)) return Promise.resolve();
+    this.#cancelGatherTimers(copy);
+    const current = copy.reading;
+    if (current.kind === "unread") return Promise.resolve();
+    switch (current.send.kind) {
+      case "gathering":
+        copy.reading = {
+          kind: "read",
+          real: current.real,
+          send: { kind: "sending", inFlight: current.send.pending },
+        };
+        void this.#flushSend(copy, send);
+        return Promise.resolve();
+      case "queued-gathering":
+        copy.reading = {
+          kind: "read",
+          real: current.real,
+          send: {
+            kind: "queued-ready",
+            inFlight: current.send.inFlight,
+            queued: current.send.queued,
+          },
+        };
+        return Promise.resolve();
       case "idle":
-        copy.reading = {
-          kind: "read",
-          real: copy.reading.real,
-          send: { kind: "sending", inFlight: next },
-        };
-        return true;
       case "sending":
-        copy.reading = {
-          kind: "read",
-          real: copy.reading.real,
-          send: {
-            kind: "queued",
-            inFlight: copy.reading.send.inFlight,
-            queued: next,
-          },
-        };
+      case "queued-ready":
+        return Promise.resolve();
+      default:
+        return assertNever(current.send satisfies never);
+    }
+  }
+
+  #enqueueSend(
+    copy: DialCopy<State, Card>,
+    next: State,
+    sendFn: (target: State) => Promise<ConnectorResult<State>>,
+  ): boolean {
+    if (copy.reading.kind === "unread") return false;
+    const timing = this.#gatherTiming();
+    const effect =
+      timing === undefined
+        ? nextSendOnImmediateTurn(copy.reading.send, next)
+        : nextSendOnGatheredTurn(copy.reading.send, next);
+    copy.reading = {
+      kind: "read",
+      real: copy.reading.real,
+      send: effect.send,
+    };
+    switch (effect.kind) {
+      case "start-send":
+        this.#cancelGatherTimers(copy);
+        return true;
+      case "arm-gather":
+        if (timing !== undefined) {
+          this.#armGatherTimers(copy, sendFn, timing, effect.resetInterval);
+        }
         return false;
-      case "queued":
-        copy.reading = {
-          kind: "read",
-          real: copy.reading.real,
-          send: {
-            kind: "queued",
-            inFlight: copy.reading.send.inFlight,
-            queued: next,
-          },
-        };
+      case "keep":
+        if (effect.cancelTimers) this.#cancelGatherTimers(copy);
         return false;
       default:
-        return assertNever(copy.reading.send satisfies never);
+        return assertNever(effect satisfies never);
+    }
+  }
+
+  async #readBack(copy: DialCopy<State, Card>): Promise<void> {
+    if (!this.#active(copy)) return;
+    const settledSendsBeforeRead = copy.settledSends;
+    const result = await this.#connector.fetch();
+    if (!this.#active(copy)) return;
+    if (copy.settledSends === settledSendsBeforeRead) {
+      this.#applyRead(copy, result);
+    }
+    await this.#render(copy);
+  }
+
+  async #handleLandedSend(
+    copy: DialCopy<State, Card>,
+    data: State,
+  ): Promise<boolean> {
+    const latest = copy.reading;
+    if (latest.kind === "unread") return false;
+    copy.settledSends += 1;
+    switch (latest.send.kind) {
+      case "sending":
+        copy.reading = { kind: "read", real: data, send: { kind: "idle" } };
+        await this.#render(copy);
+        await this.#readBack(copy);
+        return false;
+      case "queued-gathering":
+        copy.reading = {
+          kind: "read",
+          real: data,
+          send: { kind: "gathering", pending: latest.send.queued },
+        };
+        await this.#render(copy);
+        await this.#readBack(copy);
+        return false;
+      case "queued-ready": {
+        copy.reading = { kind: "read", real: data, send: latest.send };
+        await this.#render(copy);
+        await this.#readBack(copy);
+        if (!this.#active(copy)) return false;
+        const after = copy.reading;
+        if (after.kind !== "read" || after.send.kind !== "queued-ready") {
+          return false;
+        }
+        copy.reading = {
+          kind: "read",
+          real: after.real,
+          send: { kind: "sending", inFlight: after.send.queued },
+        };
+        await this.#render(copy);
+        return true;
+      }
+      case "idle":
+      case "gathering":
+        return false;
+      default:
+        return assertNever(latest.send satisfies never);
     }
   }
 
@@ -258,52 +370,39 @@ export class DialEngine<State, Card, Data = State> {
   ): Promise<void> {
     while (this.#active(copy)) {
       const current = copy.reading;
-      if (current.kind === "unread" || current.send.kind === "idle") return;
-      const target = current.send.inFlight;
-      const result = await send(target);
+      if (
+        current.kind === "unread" ||
+        current.send.kind === "idle" ||
+        current.send.kind === "gathering"
+      ) {
+        return;
+      }
+      const result = await send(current.send.inFlight);
       if (!this.#active(copy)) return;
       const latest = copy.reading;
       if (latest.kind === "unread") return;
       if (!result.ok) {
+        this.#cancelGatherTimers(copy);
         this.#ports.log({ errorKind: result.kind });
+        copy.settledSends += 1;
         copy.reading = {
           kind: "read",
           real: latest.real,
           send: { kind: "idle" },
         };
         await this.#render(copy);
+        await this.#readBack(copy);
         return;
       }
-      copy.landedSends += 1;
-      switch (latest.send.kind) {
-        case "sending":
-          copy.reading = {
-            kind: "read",
-            real: result.data,
-            send: { kind: "idle" },
-          };
-          await this.#render(copy);
-          return;
-        case "queued":
-          copy.reading = {
-            kind: "read",
-            real: result.data,
-            send: { kind: "sending", inFlight: latest.send.queued },
-          };
-          await this.#render(copy);
-          break;
-        case "idle":
-          return;
-        default:
-          return assertNever(latest.send satisfies never);
-      }
+      const shouldContinue = await this.#handleLandedSend(copy, result.data);
+      if (!shouldContinue) return;
     }
   }
 
   async #refresh(copy: DialCopy<State, Card>): Promise<void> {
     if (!this.#active(copy) || copy.fetching) return;
     copy.fetching = true;
-    const landedSendsBeforeRead = copy.landedSends;
+    const settledSendsBeforeRead = copy.settledSends;
     let result: ConnectorResult<Data>;
     try {
       result = await this.#connector.fetch();
@@ -311,7 +410,7 @@ export class DialEngine<State, Card, Data = State> {
       copy.fetching = false;
     }
     if (!this.#active(copy)) return;
-    if (copy.landedSends === landedSendsBeforeRead) {
+    if (copy.settledSends === settledSendsBeforeRead) {
       this.#applyRead(copy, result);
     }
     await this.#render(copy);
