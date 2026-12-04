@@ -43,10 +43,20 @@ export function mustClicks(value: number): Clicks {
   return result.value;
 }
 
-export function mustMilliseconds(value: number): Milliseconds {
+function mustMilliseconds(value: number): Milliseconds {
   const result = milliseconds(value);
   if (!result.ok) throw new Error(`invalid milliseconds: ${String(value)}`);
   return result.value;
+}
+
+export function makeSendGathering(
+  quietMs: number,
+  intervalMs: number,
+): SendGathering {
+  return {
+    sendQuietPeriod: mustMilliseconds(quietMs),
+    sendInterval: mustMilliseconds(intervalMs),
+  };
 }
 
 type ScheduledTimer = {
@@ -156,6 +166,16 @@ export function fakeHarness(options?: {
     const cards: FakeCard[] = [];
     const layouts: string[] = [];
     const saved: string[] = [];
+    const cardWaiters: Array<{ label: string; resolve: () => void }> = [];
+    const notifyWaiters = (label: string): void => {
+      for (let index = cardWaiters.length - 1; index >= 0; index -= 1) {
+        const waiter = cardWaiters[index];
+        if (waiter && waiter.label === label) {
+          cardWaiters.splice(index, 1);
+          waiter.resolve();
+        }
+      }
+    };
     const action: DeckActionCopy<FakeCard> = {
       id,
       setFeedbackLayout: (layout) => {
@@ -164,6 +184,7 @@ export function fakeHarness(options?: {
       },
       setFeedback: (card) => {
         cards.push(card);
+        notifyWaiters(card.label);
         return Promise.resolve();
       },
       saveRemembered: (value) => {
@@ -172,7 +193,13 @@ export function fakeHarness(options?: {
       },
       ...overrides,
     };
-    return { id, action, cards, layouts, saved };
+    const waitForCard = (label: string): Promise<void> => {
+      if (cards.at(-1)?.label === label) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        cardWaiters.push({ label, resolve });
+      });
+    };
+    return { id, action, cards, layouts, saved, waitForCard };
   }
   async function advance(ms: number): Promise<void> {
     const target = clock + ms;

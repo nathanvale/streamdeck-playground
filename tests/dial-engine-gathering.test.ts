@@ -3,8 +3,8 @@ import type { ConnectorResult } from "../plugin/dial-engine.ts";
 import {
   deferred,
   fakeHarness,
+  makeSendGathering,
   mustClicks,
-  mustMilliseconds,
 } from "./support/dial-engine-harness.ts";
 import type { Deferred, FakeState } from "./support/dial-engine-harness.ts";
 
@@ -18,10 +18,7 @@ test("Turns during an in-flight send keep gathering and send after it settles", 
       pending.push(next);
       return next.promise;
     },
-    sendGathering: {
-      sendQuietPeriod: mustMilliseconds(150),
-      sendInterval: mustMilliseconds(300),
-    },
+    sendGathering: makeSendGathering(150, 300),
   });
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
@@ -65,10 +62,7 @@ test("when a gather timer fires during an in-flight send, the gathered target se
       if (sent.length === 2) secondStarted.resolve();
       return next.promise;
     },
-    sendGathering: {
-      sendQuietPeriod: mustMilliseconds(100),
-      sendInterval: mustMilliseconds(300),
-    },
+    sendGathering: makeSendGathering(100, 300),
   });
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
@@ -103,10 +97,7 @@ test("disappear cancels pending gather timers so no send runs after disappear", 
       sent.push(target);
       return Promise.resolve({ ok: true, data: target });
     },
-    sendGathering: {
-      sendQuietPeriod: mustMilliseconds(150),
-      sendInterval: mustMilliseconds(300),
-    },
+    sendGathering: makeSendGathering(150, 300),
   });
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
@@ -126,10 +117,7 @@ test("a failed send clears any gathered clicks and restores the last real state"
       sent.push(target);
       return pending.promise;
     },
-    sendGathering: {
-      sendQuietPeriod: mustMilliseconds(150),
-      sendInterval: mustMilliseconds(300),
-    },
+    sendGathering: makeSendGathering(150, 300),
   });
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
@@ -146,5 +134,43 @@ test("a failed send clears any gathered clicks and restores the last real state"
   expect(sent).toEqual([{ value: 3, tag: "v3" }]);
   expect(h.logs).toEqual([{ errorKind: "unreachable" }]);
   expect(a.cards.at(-1)).toEqual({ label: "v1", stale: false });
+  h.engine.disappear(a.id);
+});
+
+test("read-back after a landed send corrects drift and a failed send skips read-back", async () => {
+  let reads = 0;
+  let nextRead: ConnectorResult<FakeState> = {
+    ok: true,
+    data: { value: 1, tag: "v1" },
+  };
+  let failSend = false;
+  const h = fakeHarness({
+    fetch: () => {
+      reads += 1;
+      return Promise.resolve(nextRead);
+    },
+    send: (target) => {
+      if (failSend) return Promise.resolve({ ok: false, kind: "refused" });
+      nextRead = { ok: true, data: { value: 8, tag: "drifted8" } };
+      return Promise.resolve({ ok: true, data: target });
+    },
+    sendGathering: makeSendGathering(150, 300),
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+  expect(reads).toBe(1);
+
+  await h.engine.turn(a.id, mustClicks(4));
+  await h.advance(150);
+  await a.waitForCard("drifted8");
+  expect(reads).toBe(2);
+  expect(a.cards.at(-1)).toEqual({ label: "drifted8", stale: false });
+
+  failSend = true;
+  await h.engine.turn(a.id, mustClicks(2));
+  await h.advance(150);
+  await a.waitForCard("drifted8");
+  expect(reads).toBe(2);
+  expect(h.logs).toEqual([{ errorKind: "refused" }]);
   h.engine.disappear(a.id);
 });

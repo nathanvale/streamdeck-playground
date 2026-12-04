@@ -306,6 +306,64 @@ export class DialEngine<State, Card, Data = State> {
     }
   }
 
+  async #readBack(copy: DialCopy<State, Card>): Promise<void> {
+    if (!this.#active(copy)) return;
+    const landedSendsBeforeRead = copy.landedSends;
+    const result = await this.#connector.fetch();
+    if (!this.#active(copy)) return;
+    if (copy.landedSends === landedSendsBeforeRead) {
+      this.#applyRead(copy, result);
+    }
+    await this.#render(copy);
+  }
+
+  async #handleLandedSend(
+    copy: DialCopy<State, Card>,
+    data: State,
+  ): Promise<boolean> {
+    const latest = copy.reading;
+    if (latest.kind === "unread") return false;
+    copy.landedSends += 1;
+    switch (latest.send.kind) {
+      case "sending":
+        copy.reading = { kind: "read", real: data, send: { kind: "idle" } };
+        await this.#render(copy);
+        await this.#readBack(copy);
+        return false;
+      case "queued-gathering":
+        copy.reading = {
+          kind: "read",
+          real: data,
+          send: { kind: "gathering", pending: latest.send.queued },
+        };
+        await this.#render(copy);
+        await this.#readBack(copy);
+        return false;
+      case "queued-ready": {
+        copy.reading = { kind: "read", real: data, send: latest.send };
+        await this.#render(copy);
+        await this.#readBack(copy);
+        if (!this.#active(copy)) return false;
+        const after = copy.reading;
+        if (after.kind !== "read" || after.send.kind !== "queued-ready") {
+          return false;
+        }
+        copy.reading = {
+          kind: "read",
+          real: after.real,
+          send: { kind: "sending", inFlight: after.send.queued },
+        };
+        await this.#render(copy);
+        return true;
+      }
+      case "idle":
+      case "gathering":
+        return false;
+      default:
+        return assertNever(latest.send satisfies never);
+    }
+  }
+
   async #flushSend(
     copy: DialCopy<State, Card>,
     send: (target: State) => Promise<ConnectorResult<State>>,
@@ -319,8 +377,7 @@ export class DialEngine<State, Card, Data = State> {
       ) {
         return;
       }
-      const target = current.send.inFlight;
-      const result = await send(target);
+      const result = await send(current.send.inFlight);
       if (!this.#active(copy)) return;
       const latest = copy.reading;
       if (latest.kind === "unread") return;
@@ -335,38 +392,8 @@ export class DialEngine<State, Card, Data = State> {
         await this.#render(copy);
         return;
       }
-      copy.landedSends += 1;
-      switch (latest.send.kind) {
-        case "sending":
-          copy.reading = {
-            kind: "read",
-            real: result.data,
-            send: { kind: "idle" },
-          };
-          await this.#render(copy);
-          return;
-        case "queued-gathering":
-          copy.reading = {
-            kind: "read",
-            real: result.data,
-            send: { kind: "gathering", pending: latest.send.queued },
-          };
-          await this.#render(copy);
-          return;
-        case "queued-ready":
-          copy.reading = {
-            kind: "read",
-            real: result.data,
-            send: { kind: "sending", inFlight: latest.send.queued },
-          };
-          await this.#render(copy);
-          break;
-        case "idle":
-        case "gathering":
-          return;
-        default:
-          return assertNever(latest.send satisfies never);
-      }
+      const shouldContinue = await this.#handleLandedSend(copy, result.data);
+      if (!shouldContinue) return;
     }
   }
 

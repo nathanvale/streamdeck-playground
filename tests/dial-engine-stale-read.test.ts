@@ -32,6 +32,9 @@ test("a read that started before a send landed does not overwrite it", async () 
 
   h.setRead(() => pendingRead.promise);
   const reading = h.tick();
+  h.setRead(() =>
+    Promise.resolve({ ok: true, data: { value: 5, tag: "landed5" } }),
+  );
   await h.engine.turn(a.id, mustClicks(4));
   await landed.promise;
 
