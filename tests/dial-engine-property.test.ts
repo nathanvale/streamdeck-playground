@@ -8,7 +8,11 @@ import type {
   DeckActionCopy,
 } from "../plugin/dial-engine.ts";
 
-type SequenceState = { readonly value: number; readonly tag: string };
+type SequenceState = {
+  readonly value: number;
+  readonly tag: string;
+  readonly copy: string;
+};
 type SequenceCard = { readonly label: string; readonly stale: boolean };
 
 function mulberry32(seed: number): () => number {
@@ -50,8 +54,8 @@ type SequenceContext = {
   readValue: number;
   renders: number;
   disappears: number;
-  maxConcurrentSends: number;
-  inFlightSends: number;
+  sendsOutstandingByCopy: Map<string, number>;
+  maxSendsOutstandingPerCopy: number;
 };
 
 function retireInstance(context: SequenceContext, id: ActionId): void {
@@ -84,7 +88,9 @@ function runAppearStep(
     },
     saveRemembered: () => Promise.resolve(),
   };
-  context.pendingOperations.push(context.engine.appear(action));
+  context.pendingOperations.push(
+    context.engine.appear(action, String(instance.seq)),
+  );
 }
 
 function settleRandomRead(context: SequenceContext, fail: boolean): void {
@@ -101,8 +107,17 @@ function settleRandomRead(context: SequenceContext, fail: boolean): void {
     data: {
       value: context.readValue,
       tag: `r${String(context.readValue)}`,
+      copy: "",
     },
   });
+}
+
+function settleSendOutstanding(
+  context: SequenceContext,
+  target: SequenceState,
+): void {
+  const outstanding = context.sendsOutstandingByCopy.get(target.copy) ?? 0;
+  context.sendsOutstandingByCopy.set(target.copy, outstanding - 1);
 }
 
 function settleRandomSend(context: SequenceContext, fail: boolean): void {
@@ -110,7 +125,7 @@ function settleRandomSend(context: SequenceContext, fail: boolean): void {
   const index = Math.floor(context.nextRandom() * context.pendingSends.length);
   const [item] = context.pendingSends.splice(index, 1);
   if (!item) return;
-  context.inFlightSends -= 1;
+  settleSendOutstanding(context, item.target);
   if (fail) {
     item.deferred.resolve({ ok: false, kind: "unreachable" });
     return;
@@ -161,7 +176,7 @@ async function runPropertySequence(
   renders: number;
   disappears: number;
   violations: string[];
-  maxConcurrentSends: number;
+  maxSendsOutstandingPerCopy: number;
 }> {
   const ids = [mustActionId("a"), mustActionId("b")] as const;
   const pendingReads: Array<
@@ -172,9 +187,6 @@ async function runPropertySequence(
     readonly deferred: PromiseWithResolvers<ConnectorResult<SequenceState>>;
   }> = [];
   const scheduled = new Set<() => Promise<void>>();
-  let inFlightSends = 0;
-  let maxConcurrentSends = 0;
-
   const connector: Connector<SequenceState, SequenceCard> = {
     layout: "layouts/fake.json",
     fetch: () => {
@@ -182,7 +194,10 @@ async function runPropertySequence(
       pendingReads.push(pending);
       return pending.promise;
     },
-    merge: (_current, data) => data,
+    merge: (_current, data, remembered) => ({
+      ...data,
+      copy: remembered ?? "",
+    }),
     turn: (state, delta) =>
       delta === 0
         ? { kind: "unchanged" }
@@ -191,14 +206,17 @@ async function runPropertySequence(
             next: {
               value: state.value + delta,
               tag: `v${String(state.value + delta)}`,
+              copy: state.copy,
             },
           },
     ...(withSend
       ? {
           send: (target: SequenceState) => {
-            inFlightSends += 1;
-            if (inFlightSends > maxConcurrentSends) {
-              maxConcurrentSends = inFlightSends;
+            const outstanding =
+              (context.sendsOutstandingByCopy.get(target.copy) ?? 0) + 1;
+            context.sendsOutstandingByCopy.set(target.copy, outstanding);
+            if (outstanding > context.maxSendsOutstandingPerCopy) {
+              context.maxSendsOutstandingPerCopy = outstanding;
             }
             const deferred =
               Promise.withResolvers<ConnectorResult<SequenceState>>();
@@ -240,8 +258,8 @@ async function runPropertySequence(
     readValue: 0,
     renders: 0,
     disappears: 0,
-    maxConcurrentSends: 0,
-    inFlightSends: 0,
+    sendsOutstandingByCopy: new Map(),
+    maxSendsOutstandingPerCopy: 0,
   };
 
   for (let step = 0; step < 30; step += 1) {
@@ -263,13 +281,14 @@ async function runPropertySequence(
       data: {
         value: context.readValue,
         tag: `r${String(context.readValue)}`,
+        copy: "",
       },
     });
   }
   while (context.pendingSends.length > 0) {
     const item = context.pendingSends.shift();
     if (item) {
-      inFlightSends -= 1;
+      settleSendOutstanding(context, item.target);
       item.deferred.resolve({ ok: true, data: item.target });
     }
   }
@@ -278,7 +297,7 @@ async function runPropertySequence(
     renders: context.renders,
     disappears: context.disappears,
     violations: context.violations,
-    maxConcurrentSends,
+    maxSendsOutstandingPerCopy: context.maxSendsOutstandingPerCopy,
   };
 }
 
@@ -303,20 +322,26 @@ test("property: random sequences with send never call setFeedback after disappea
   let totalRenders = 0;
   let totalDisappears = 0;
   const violations: string[] = [];
-  let maxAcrossSeeds = 0;
+  let maxOutstandingPerCopy = 0;
 
-  for (let seed = 101; seed <= 150; seed += 1) {
+  const sendHeavySeeds = [14, 315, 351];
+  const seeds = [
+    ...sendHeavySeeds,
+    ...Array.from({ length: 50 }, (_, index) => 101 + index),
+  ];
+  for (const seed of seeds) {
     const outcome = await runPropertySequence(seed, true);
     totalRenders += outcome.renders;
     totalDisappears += outcome.disappears;
     violations.push(...outcome.violations);
-    if (outcome.maxConcurrentSends > maxAcrossSeeds) {
-      maxAcrossSeeds = outcome.maxConcurrentSends;
+    if (outcome.maxSendsOutstandingPerCopy > maxOutstandingPerCopy) {
+      maxOutstandingPerCopy = outcome.maxSendsOutstandingPerCopy;
     }
   }
 
   expect(totalRenders).toBeGreaterThan(0);
   expect(totalDisappears).toBeGreaterThan(0);
-  expect(maxAcrossSeeds).toBeLessThanOrEqual(2);
+  expect(maxOutstandingPerCopy).toBeGreaterThan(0);
+  expect(maxOutstandingPerCopy).toBeLessThanOrEqual(1);
   expect(violations).toEqual([]);
 });
