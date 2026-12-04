@@ -73,7 +73,7 @@ export default tseslint.config(
     plugin: repository,
   }),
   {
-    files: ["scripts/**/*.ts", "plugin/**/*.ts"],
+    files: ["scripts/**/*.ts", "plugin/**/*.ts", "packages/**/*.ts"],
     extends: [
       js.configs.recommended,
       ...tseslint.configs.recommendedTypeChecked,
@@ -91,6 +91,54 @@ export default tseslint.config(
       "no-console": "error",
       "repository/no-locale-compare": "error",
       "repository/no-in-operator": "error",
+    },
+  },
+  {
+    files: ["plugin/**/*.ts", "packages/**/*.ts"],
+    rules: {
+      "@typescript-eslint/switch-exhaustiveness-check": "error",
+      "@typescript-eslint/explicit-module-boundary-types": "error",
+      "@typescript-eslint/consistent-type-assertions": [
+        "error",
+        { assertionStyle: "never" },
+      ],
+      "@typescript-eslint/no-unnecessary-type-parameters": "error",
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": "error",
+    },
+  },
+  {
+    files: ["plugin/**/*.ts", "packages/**/*.ts", "tests/types/**/*.ts"],
+    rules: {
+      "@typescript-eslint/ban-ts-comment": [
+        "error",
+        {
+          "ts-expect-error": "allow-with-description",
+          "ts-ignore": true,
+          "ts-nocheck": true,
+          "ts-check": false,
+          minimumDescriptionLength: 10,
+        },
+      ],
+    },
+  },
+  {
+    files: ["plugin/brands.ts", "packages/deck-kit/contract/brands.ts"],
+    rules: {
+      "@typescript-eslint/consistent-type-assertions": "off",
+    },
+  },
+  {
+    files: ["packages/deck-kit/core/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Program > VariableDeclaration[kind='let']",
+          message:
+            "A module-level let holds state outside deckCore(). Repair: keep the state inside the deckCore() call.",
+        },
+      ],
     },
   },
   {

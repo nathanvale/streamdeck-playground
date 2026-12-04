@@ -1,0 +1,106 @@
+{
+  "contractVersion": "3.0.0",
+  "message": "12 people.",
+  "availablePaths": [],
+  "result": {
+    "runId": "3dbd516b-77c5-4241-836c-d537559949fd",
+    "data": {
+      "people": [
+        {
+          "firstName": "Bea",
+          "plan": "Coffee and catch-up",
+          "when": "Wed 2 Dec, 08:30",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FBea"
+        },
+        {
+          "firstName": "Dara",
+          "plan": "Review the roadmap",
+          "when": "Thu 3 Dec, 14:00",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FDara"
+        },
+        {
+          "firstName": "Lena",
+          "plan": "A long walk through the botanic gardens",
+          "when": "Fri 4 Dec, 07:00",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FLena"
+        },
+        {
+          "firstName": "Hana",
+          "plan": "Bake sourdough",
+          "when": "Sat 5 Dec, 11:00",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FHana"
+        },
+        {
+          "firstName": "Ada",
+          "plan": "Walk by the river",
+          "when": "Sun 6 Dec, 10:00",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FAda"
+        },
+        {
+          "firstName": "Cy",
+          "plan": "Plan the garden",
+          "when": "Wed 9 Dec, 17:45",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FCy"
+        },
+        {
+          "firstName": "Eli",
+          "plan": "Pick up the telescope",
+          "when": "Sat 12 Dec, 09:15",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FEli"
+        },
+        {
+          "firstName": "Jun",
+          "plan": "Test the new bike",
+          "when": "Sun 20 Dec, 16:00",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FJun"
+        },
+        {
+          "firstName": "Fern",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FFern"
+        },
+        {
+          "firstName": "Gus",
+          "plan": "Fix the fence together",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FGus"
+        },
+        {
+          "firstName": "Ivo",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FIvo"
+        },
+        {
+          "firstName": "Kit",
+          "plan": "Draft the toast",
+          "noteLink": "obsidian://open?vault=example-vault&file=People%2FKit"
+        }
+      ]
+    },
+    "effects": {
+      "completed": [],
+      "remaining": [],
+      "uncertain": [],
+      "inventoryComplete": true
+    },
+    "outcome": "success",
+    "transactionState": "unchanged",
+    "failureClass": null,
+    "exitCode": 0,
+    "retryable": false,
+    "commandIdentity": "streamdeck-playground.people",
+    "causeCode": "SUCCESS_UNCHANGED",
+    "effectClass": "inspect",
+    "repairAction": null,
+    "next": {
+      "kind": "done"
+    }
+  },
+  "diagnostics": {
+    "status": "available",
+    "file": null,
+    "sinkFailure": "setup",
+    "droppedRecords": 2,
+    "unflushedRecords": 0,
+    "truncatedRecords": 0,
+    "countsComplete": true,
+    "closed": false
+  }
+}

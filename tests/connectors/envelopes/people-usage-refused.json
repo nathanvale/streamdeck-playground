@@ -1,0 +1,29 @@
+{
+  "contractVersion": "3.0.0",
+  "message": "The invocation uses --bogus, an option this command does not declare.",
+  "availablePaths": [],
+  "result": {
+    "runId": "49292530-2ff2-4c07-9d54-77aaf7cbd9e2",
+    "data": null,
+    "effects": {
+      "completed": [],
+      "remaining": [],
+      "uncertain": [],
+      "inventoryComplete": true
+    },
+    "outcome": "refused",
+    "transactionState": "unchanged",
+    "failureClass": "usage",
+    "exitCode": 2,
+    "retryable": false,
+    "commandIdentity": "streamdeck-playground.people",
+    "causeCode": "USAGE_INVALID_INVOCATION",
+    "effectClass": "inspect",
+    "repairAction": "Correct the invocation using this command's discovery.",
+    "next": {
+      "kind": "command",
+      "command": "streamdeck-playground.command-discovery",
+      "args": ["streamdeck-playground.people"]
+    }
+  }
+}

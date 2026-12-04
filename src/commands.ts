@@ -76,6 +76,7 @@ const people = command({
     "Print the People roster as Feed JSON, soonest Next time first, then people with no Next time by first name.",
   input: {
     ...noInput,
+    deadlineSupported: true,
     options: [
       {
         name: "--roster-file",
@@ -94,7 +95,7 @@ const people = command({
       },
     ],
   },
-  capabilities: {},
+  capabilities: { diagnostics: true },
   stations: [
     station(causes, {
       ...stationWords,
@@ -138,8 +139,12 @@ const people = command({
   ],
   run: async (input, context) => {
     const path = input["--roster-file"] ?? committedRosterFile;
+    context.diagnostics.record("people.start", {
+      source: input["--roster-file"] === undefined ? "committed" : "given",
+    });
     const file = Bun.file(path);
-    if (!(await file.exists()))
+    if (!(await file.exists())) {
+      context.diagnostics.record("people.roster", { found: false }, "warning");
       return context.result(
         {
           commandIdentity: "streamdeck-playground.people",
@@ -151,8 +156,14 @@ const people = command({
           effects: noEffects,
         },
       );
+    }
     const reading = readRoster(await file.text());
-    if (reading.kind === "malformed")
+    if (reading.kind === "malformed") {
+      context.diagnostics.record(
+        "people.roster",
+        { found: true, wellFormed: false },
+        "warning",
+      );
       return context.result(
         {
           commandIdentity: "streamdeck-playground.people",
@@ -160,6 +171,12 @@ const people = command({
         },
         { message: reading.reason, data: null, effects: noEffects },
       );
+    }
+    context.diagnostics.record("people.roster", {
+      found: true,
+      wellFormed: true,
+      count: reading.feed.people.length,
+    });
     return context.result(
       {
         commandIdentity: "streamdeck-playground.people",
