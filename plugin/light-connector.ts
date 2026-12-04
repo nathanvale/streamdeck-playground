@@ -73,7 +73,20 @@ export function turnLight(
 ): TurnResult<LightState> {
   if (delta === 0) return { kind: "unchanged" };
   switch (state.power) {
-    case "off":
+    case "off": {
+      if (delta < 0) return { kind: "unchanged" };
+      const target = clampBrightness(
+        minBrightnessPercent + (delta - 1) * step,
+      );
+      return {
+        kind: "changed",
+        next: {
+          roomName: state.roomName,
+          power: "on",
+          brightness: target,
+        },
+      };
+    }
     case "restoring": {
       const target =
         delta > 0

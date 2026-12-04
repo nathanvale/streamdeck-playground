@@ -122,8 +122,7 @@ test("turnLight scales proportionally for a multi-Click Turn and starts from the
     next: { roomName: "Study", power: "on", brightness: mustPercent(11) },
   });
   expect(turnLight(off, mustClicks(-2), defaultBrightnessStep)).toEqual({
-    kind: "changed",
-    next: { roomName: "Study", power: "on", brightness: mustPercent(1) },
+    kind: "unchanged",
   });
 });
 
@@ -413,5 +412,73 @@ test("check 8: Turn below 1 percent sends off and shows Off, Dial press toggles 
   await engine.stripTap(id, "short");
   await engine.stripTap(id, "long");
   expect(sent).toHaveLength(3);
+  engine.disappear(id);
+});
+
+test("check 8: three separate counter-clockwise Clicks from 6 percent end off with one off request and no on request", async () => {
+  let device: LightState = {
+    roomName: "Study",
+    power: "on",
+    brightness: mustPercent(6),
+  };
+  const sent: LightState[] = [];
+  const cards: LightCard[] = [];
+  const timers: Array<{
+    readonly dueAt: number;
+    readonly callback: () => Promise<void>;
+    active: boolean;
+  }> = [];
+  let now = 0;
+  const engine = new DialEngine(
+    {
+      log: () => {},
+      schedule: (callback, delay) => {
+        const entry = { dueAt: now + delay, callback, active: true };
+        timers.push(entry);
+        return () => {
+          entry.active = false;
+        };
+      },
+    },
+    lightConnector({
+      read: () => Promise.resolve({ ok: true, data: device }),
+      set: (target) => {
+        sent.push(target);
+        device = target;
+        return Promise.resolve({ ok: true, data: device });
+      },
+      log: () => {},
+    }),
+  );
+  const id = mustActionId("dial-three-down");
+  await engine.appear({
+    id,
+    setFeedbackLayout: () => Promise.resolve(),
+    setFeedback: (card) => {
+      cards.push(card);
+      return Promise.resolve();
+    },
+    saveRemembered: () => Promise.resolve(),
+  });
+
+  await engine.turn(id, mustClicks(-1));
+  await engine.turn(id, mustClicks(-1));
+  await engine.turn(id, mustClicks(-1));
+
+  now = 300;
+  for (const timer of [...timers]) {
+    if (timer.active && timer.dueAt <= now) {
+      timer.active = false;
+      await timer.callback();
+    }
+  }
+
+  expect(sent).toEqual([{ roomName: "Study", power: "off" }]);
+  expect(cards.at(-1)).toEqual({
+    room: "Study",
+    level: "Off",
+    bar: 0,
+    status: "",
+  });
   engine.disappear(id);
 });
