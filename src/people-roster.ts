@@ -8,7 +8,7 @@ type RosterEntry = {
   noteLink: string;
 };
 
-export type RosterReading =
+type RosterReading =
   | { kind: "read"; feed: PeopleFeed }
   | { kind: "malformed"; reason: string };
 

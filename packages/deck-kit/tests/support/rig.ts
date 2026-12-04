@@ -37,7 +37,7 @@ import type {
 } from "../../testing/index.ts";
 
 export type Roster = { readonly name: string };
-export type Step = { readonly step: number };
+type Step = { readonly step: number };
 
 export const keyId: ControlId = valueOrThrow(controlId("test.step-key"));
 export const otherKeyId: ControlId = valueOrThrow(controlId("test.other-key"));
@@ -141,7 +141,7 @@ export type Rig = {
   ) => Promise<void>;
 };
 
-export type RigOptions = {
+type RigOptions = {
   readonly staleAfterFailures?: number;
   readonly recipe?: KeyRecipe<Roster, Step>;
   readonly plugs?: (made: {
