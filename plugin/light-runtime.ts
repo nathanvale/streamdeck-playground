@@ -25,6 +25,10 @@ function mapCauseCode(causeCode: unknown): ConnectorErrorKind {
     case "DOMAIN_LIGHT_TOKEN_UNAVAILABLE":
       return "token";
     case "DOMAIN_LIGHT_UNREACHABLE":
+    case "DOMAIN_LIGHT_SET_UNCONFIRMED":
+    case "DOMAIN_LIGHT_SET_HELD":
+    case "DOMAIN_LIGHT_SET_UNRESOLVED":
+    case "DOMAIN_LIGHT_SET_UNAVAILABLE":
       return "unreachable";
     case "DOMAIN_LIGHT_REFUSED":
     default:

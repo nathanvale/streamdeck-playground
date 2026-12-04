@@ -337,41 +337,63 @@ test("lightCliRunner runs the CLI by absolute path and maps refusal causes to Co
   ]);
 });
 
-test("lightCliRunner reads a completed light set as success and an unconfirmed light set as a failed send", async () => {
-  const answers = [
-    {
-      causeCode: "SUCCESS_COMPLETED",
-      data: { roomName: "Study", power: "on", brightnessPercent: 55 },
-    },
-    { causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED", data: null },
-  ];
-  const runner = lightCliRunner(
-    "/example/bin/bun",
-    "/example/src/cli.ts",
-    () => {
-      const answer = answers.shift();
-      return Promise.resolve({
-        stdout: JSON.stringify({
-          result: {
-            commandIdentity: "streamdeck-playground.light-set",
-            ...answer,
-          },
-        }),
-      });
-    },
+test("lightCliRunner reads a completed light set as success", async () => {
+  const runner = lightCliRunner("/example/bin/bun", "/example/src/cli.ts", () =>
+    Promise.resolve({
+      stdout: JSON.stringify({
+        result: {
+          commandIdentity: "streamdeck-playground.light-set",
+          causeCode: "SUCCESS_COMPLETED",
+          data: { roomName: "Study", power: "on", brightnessPercent: 55 },
+        },
+      }),
+    }),
   );
-  const target = {
-    roomName: "Study",
-    power: "on",
-    brightness: mustPercent(55),
-  } as const;
 
-  expect(await runner.set(target)).toEqual({
+  expect(
+    await runner.set({
+      roomName: "Study",
+      power: "on",
+      brightness: mustPercent(55),
+    }),
+  ).toEqual({
     ok: true,
     data: { roomName: "Study", power: "on", brightness: mustPercent(55) },
   });
-  expect(await runner.set(target)).toEqual({ ok: false, kind: "refused" });
 });
+
+test.each([
+  ["DOMAIN_LIGHT_SET_UNCONFIRMED"],
+  ["DOMAIN_LIGHT_SET_HELD"],
+  ["DOMAIN_LIGHT_SET_UNRESOLVED"],
+  ["DOMAIN_LIGHT_SET_UNAVAILABLE"],
+])(
+  "lightCliRunner reads a light set that ended %s as a failure to reach Home Assistant",
+  async (causeCode) => {
+    const runner = lightCliRunner(
+      "/example/bin/bun",
+      "/example/src/cli.ts",
+      () =>
+        Promise.resolve({
+          stdout: JSON.stringify({
+            result: {
+              commandIdentity: "streamdeck-playground.light-set",
+              causeCode,
+              data: null,
+            },
+          }),
+        }),
+    );
+
+    expect(
+      await runner.set({
+        roomName: "Study",
+        power: "on",
+        brightness: mustPercent(55),
+      }),
+    ).toEqual({ ok: false, kind: "unreachable" });
+  },
+);
 
 test("lightCliRunner maps a missing or invalid tokenReference from the real CLI to token and DialEngine logs errorKind token", async () => {
   const folder = testFolder("light-runner-token-");
