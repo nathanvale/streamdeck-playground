@@ -7,7 +7,7 @@ import {
   maxBrightnessPercent,
   minBrightnessPercent,
 } from "./light-brands.ts";
-import { prepareLightCall } from "./light-call.ts";
+import { fetchLightToken, loadLightSetting } from "./light-call.ts";
 import { setRoomLightsBrightness } from "./light-client.ts";
 import { lightCauseTable } from "./light-commands.ts";
 import { lightSetStateRoot } from "./light-setting.ts";
@@ -18,10 +18,14 @@ const neverCreatableStateRoot = "/dev/null/streamdeck-playground-light-set";
 export function lightSetState(
   environment: Readonly<Record<string, string | undefined>>,
 ) {
-  return stateAddon({
-    root: lightSetStateRoot(environment) ?? neverCreatableStateRoot,
-    report: lightReadIdentity,
-  });
+  const root = lightSetStateRoot(environment);
+  return {
+    hasStateHome: root !== undefined,
+    addon: stateAddon({
+      root: root ?? neverCreatableStateRoot,
+      report: lightReadIdentity,
+    }),
+  };
 }
 
 const readLightsStep = {
@@ -60,7 +64,7 @@ export function buildLightSet(
     capabilities: { programs: true },
     effectClass: "external",
     effects: ["light.turn_on"],
-    ifNoResult: state.descriptor.ifNoResult,
+    ifNoResult: state.addon.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_LIGHT_SET_HELD",
     unresolvedCaseCause: "DOMAIN_LIGHT_SET_UNRESOLVED",
     stations: [
@@ -227,21 +231,17 @@ export function buildLightSet(
           },
         );
       }
-      const prepared = await prepareLightCall(
-        environment,
-        context.programs,
-        parsePath,
-      );
-      if (!prepared.ok) {
+      const loaded = await loadLightSetting(environment);
+      if (!loaded.ok) {
         return context.result(
           {
             commandIdentity: "streamdeck-playground.light-set",
-            causeCode: prepared.causeCode,
+            causeCode: loaded.causeCode,
           },
-          { message: prepared.message, data: null, effects: noEffects },
+          { message: loaded.message, data: null, effects: noEffects },
         );
       }
-      if (lightSetStateRoot(environment) === undefined) {
+      if (!state.hasStateHome) {
         return context.result(
           {
             commandIdentity: "streamdeck-playground.light-set",
@@ -254,12 +254,26 @@ export function buildLightSet(
           },
         );
       }
+      const prepared = await fetchLightToken(
+        context.programs,
+        loaded.setting,
+        parsePath,
+      );
+      if (!prepared.ok) {
+        return context.result(
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: prepared.causeCode,
+          },
+          { message: prepared.message, data: null, effects: noEffects },
+        );
+      }
       const { setting, token } = prepared;
       const lights = setting.roomLights.map((light) => light.value);
       const sent: {
         value?: Awaited<ReturnType<typeof setRoomLightsBrightness>>;
       } = {};
-      const outcome = await state.transaction(
+      const outcome = await state.addon.transaction(
         context.state,
         {
           command: "streamdeck-playground.light-set",

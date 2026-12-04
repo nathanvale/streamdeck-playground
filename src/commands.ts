@@ -180,7 +180,7 @@ export function streamdeckCli(
     cli: "streamdeck-playground",
     commands: buildCommands(environment, parseExecutable, lightState),
     causes,
-    state: lightState.descriptor,
+    state: lightState.addon.descriptor,
     installedAddons: ["state", "programs"],
   });
   boundary.parsePath = contract.boundary.path;
@@ -188,7 +188,7 @@ export function streamdeckCli(
     contract,
     setup: {
       addons: { programs: programsAddon() },
-      emergencyRecord: lightState.emergencyRecord,
+      emergencyRecord: lightState.addon.emergencyRecord,
     },
   };
 }

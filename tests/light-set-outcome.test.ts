@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   closedPortUrl,
@@ -216,3 +216,39 @@ loopbackTest(
     }
   },
 );
+
+test("a set with no state home stops before it asks 1Password for the token", async () => {
+  const folder = testFolder("light-set-no-state-");
+  try {
+    const tokenAsked = join(folder, "token-asked");
+    const wrapper = makeFakeWrapper(
+      folder,
+      `printf asked > "${tokenAsked}"\nprintf "fake-token-none\\n"`,
+    );
+    writeLightSetting(folder, {
+      homeAssistantUrl: "http://127.0.0.1:8123",
+      tokenReference: "op://example-vault/example-item/credential",
+      tokenWrapper: wrapper,
+      roomName: "Study",
+      roomLights: ["light.example_lamp"],
+    });
+    const ran = await invokeCli(
+      cli,
+      { XDG_CONFIG_HOME: folder },
+      "light",
+      "set",
+      "--brightness",
+      "40",
+      "--json",
+    );
+    expect(ran.exitCode).toBe(3);
+    expect(parseEnvelope(ran.stdout)).toMatchObject({
+      commandIdentity: "streamdeck-playground.light-set",
+      causeCode: "DOMAIN_LIGHT_SET_UNAVAILABLE",
+      transactionState: "unchanged",
+    });
+    expect(existsSync(tokenAsked)).toBe(false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
