@@ -52,11 +52,12 @@ function manifestProblems(manifestPath: string): ReadonlyArray<string> {
   }
   const skills = ownValue(parsed, "skills");
   if (!Array.isArray(skills)) return [`${manifestPath} has no skills array.`];
-  const entries = skills.filter(
-    (entry): entry is string => typeof entry === "string",
-  );
-  if (entries.length !== skills.length)
-    return [`${manifestPath} has a non-string entry in skills.`];
+  const entries: string[] = [];
+  for (const entry of skills) {
+    if (typeof entry !== "string")
+      return [`${manifestPath} has a non-string entry in skills.`];
+    entries.push(entry);
+  }
   if (!entries.includes(expectedSkillEntry))
     return [
       `${manifestPath} does not list ${expectedSkillEntry} in skills (found ${JSON.stringify(entries)}).`,
