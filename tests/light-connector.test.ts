@@ -3,8 +3,13 @@ import { execFile } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { actionId, brightnessStep, clicks } from "../plugin/brands.ts";
-import type { ActionId, Clicks } from "../plugin/brands.ts";
+import {
+  actionId,
+  brightnessStep,
+  clicks,
+  milliseconds,
+} from "../plugin/brands.ts";
+import type { ActionId, Clicks, Milliseconds } from "../plugin/brands.ts";
 import { DialEngine } from "../plugin/dial-engine.ts";
 import type {
   ConnectorResult,
@@ -15,6 +20,8 @@ import { lightCard } from "../plugin/light-card.ts";
 import type { LightCard } from "../plugin/light-card.ts";
 import {
   defaultBrightnessStep,
+  defaultSendInterval,
+  defaultSendQuietPeriod,
   lightConnector,
   turnLight,
 } from "../plugin/light-connector.ts";
@@ -443,4 +450,37 @@ test("lightCliRunner maps a missing or invalid tokenReference from the real CLI 
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+function mustMilliseconds(value: number): Milliseconds {
+  const result = milliseconds(value);
+  if (!result.ok) throw new Error(`invalid milliseconds: ${String(value)}`);
+  return result.value;
+}
+
+test("lightConnector passes its 300 ms sendQuietPeriod and sendInterval to DialEngine and allows overrides", () => {
+  expect(defaultSendQuietPeriod).toBe(mustMilliseconds(300));
+  expect(defaultSendInterval).toBe(mustMilliseconds(300));
+  const defaultConnector = lightConnector({
+    read: () =>
+      Promise.resolve({ ok: true, data: { roomName: "Study", power: "off" } }),
+    set: (target) => Promise.resolve({ ok: true, data: target }),
+    log: () => {},
+  });
+  expect(defaultConnector.sendGathering).toEqual({
+    sendQuietPeriod: mustMilliseconds(300),
+    sendInterval: mustMilliseconds(300),
+  });
+  const customConnector = lightConnector({
+    read: () =>
+      Promise.resolve({ ok: true, data: { roomName: "Study", power: "off" } }),
+    set: (target) => Promise.resolve({ ok: true, data: target }),
+    log: () => {},
+    sendQuietPeriod: mustMilliseconds(200),
+    sendInterval: mustMilliseconds(450),
+  });
+  expect(customConnector.sendGathering).toEqual({
+    sendQuietPeriod: mustMilliseconds(200),
+    sendInterval: mustMilliseconds(450),
+  });
 });
