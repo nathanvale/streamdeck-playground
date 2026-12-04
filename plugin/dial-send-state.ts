@@ -80,7 +80,11 @@ export function nextSendOnImmediateTurn<State>(
     case "queued-ready":
       return {
         kind: "keep",
-        send: { kind: "queued-ready", inFlight: current.inFlight, queued: next },
+        send: {
+          kind: "queued-ready",
+          inFlight: current.inFlight,
+          queued: next,
+        },
         cancelTimers: true,
       };
     default:
@@ -128,7 +132,11 @@ export function nextSendOnGatheredTurn<State>(
     case "queued-ready":
       return {
         kind: "keep",
-        send: { kind: "queued-ready", inFlight: current.inFlight, queued: next },
+        send: {
+          kind: "queued-ready",
+          inFlight: current.inFlight,
+          queued: next,
+        },
         cancelTimers: false,
       };
     default:
