@@ -184,7 +184,7 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/key-copy.ts",
-        "find": "if (this.#lane.reading.kind === \"unread\") return;\n    if (input.kind === \"keyDown\") {",
+        "find": "if (this.#lane.reading.kind !== \"read\") return;\n    if (input.kind === \"keyDown\") {",
         "replace": "if (input.kind === \"keyDown\") {"
       }
     ],
@@ -362,8 +362,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
-        "find": "this.#failures >= this.#timing.staleAfterFailures",
-        "replace": "this.#failures >= 1"
+        "find": "this.#failures < this.#timing.staleAfterFailures",
+        "replace": "this.#failures < 1"
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
@@ -374,8 +374,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
-        "find": "this.#failures >= this.#timing.staleAfterFailures",
-        "replace": "this.#failures >= 99"
+        "find": "this.#failures < this.#timing.staleAfterFailures",
+        "replace": "this.#failures < 99"
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
@@ -612,8 +612,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
-        "find": "before.kind === \"read\" &&\n      before.freshness === \"fresh\" &&\n      this.#failures >=",
-        "replace": "before.kind === \"read\" &&\n      this.#failures >="
+        "find": "if (before.kind === \"read\" && before.freshness === \"fresh\") {",
+        "replace": "if (before.kind === \"read\") {"
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
@@ -624,8 +624,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
-        "find": "if (before.kind === \"read\" && before.freshness === \"stale\")",
-        "replace": "if (before.kind === \"read\")"
+        "find": "(before.kind === \"read\" && before.freshness === \"stale\")",
+        "replace": "before.kind === \"read\""
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],

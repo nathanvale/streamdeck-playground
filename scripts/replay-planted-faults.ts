@@ -143,8 +143,12 @@ function copyTree(from: string, to: string): void {
 
 type Run = { readonly output: string; readonly exitCode: number };
 
+function tempOf(copy: string): string {
+  return `${copy}-temp`;
+}
+
 function runIn(copy: string, argv: ReadonlyArray<string>): Run {
-  const temp = join(copy, "replay-temp");
+  const temp = tempOf(copy);
   mkdirSync(temp, { recursive: true });
   const run = Bun.spawnSync([...argv], {
     cwd: copy,
@@ -249,6 +253,7 @@ export function replayAll(
     return faults.map((fault) => replayFault(scratch, fault));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+    rmSync(tempOf(scratch), { recursive: true, force: true });
   }
 }
 
