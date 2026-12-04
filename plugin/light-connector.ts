@@ -87,20 +87,8 @@ export function turnLight(
         },
       };
     }
-    case "restoring": {
-      const target =
-        delta > 0
-          ? clampBrightness(minBrightnessPercent + (delta - 1) * step)
-          : clampBrightness(minBrightnessPercent);
-      return {
-        kind: "changed",
-        next: {
-          roomName: state.roomName,
-          power: "on",
-          brightness: target,
-        },
-      };
-    }
+    case "restoring":
+      return { kind: "unchanged" };
     case "on": {
       const raw = state.brightness.value + delta * step;
       if (raw < minBrightnessPercent) {

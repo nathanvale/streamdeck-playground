@@ -4,12 +4,10 @@ import type { BrightnessStep } from "../plugin/brands.ts";
 import { DialEngine } from "../plugin/dial-engine.ts";
 import type {
   ConnectorResult,
-  DeckActionCopy,
   DialEngineLog,
   TurnResult,
 } from "../plugin/dial-engine.ts";
 import { lightCard } from "../plugin/light-card.ts";
-import type { LightCard } from "../plugin/light-card.ts";
 import {
   defaultBrightnessStep,
   defaultSendInterval,
@@ -19,7 +17,7 @@ import {
 } from "../plugin/light-connector.ts";
 import type { LightLog, LightState } from "../plugin/light-connector.ts";
 import {
-  mustActionId,
+  makeLightCopy,
   mustClicks,
   mustMilliseconds,
   mustPercent,
@@ -252,48 +250,33 @@ test("lightConnector on DialEngine shows Stale card after two failed reads and r
     }),
   );
 
-  const cards: LightCard[] = [];
-  const saved: string[] = [];
-  const id = mustActionId("dial-2");
-  const action: DeckActionCopy<LightCard> = {
-    id,
-    setFeedbackLayout: () => Promise.resolve(),
-    setFeedback: (card) => {
-      cards.push(card);
-      return Promise.resolve();
-    },
-    saveRemembered: (value) => {
-      saved.push(value);
-      return Promise.resolve();
-    },
-  };
-
-  await engine.appear(action);
-  expect(cards.at(-1)).toEqual({
+  const copy = makeLightCopy("dial-2");
+  await engine.appear(copy.action);
+  expect(copy.cards.at(-1)).toEqual({
     room: "Study",
     level: "50%",
     bar: 50,
     status: "",
   });
-  expect(saved).toEqual([]);
+  expect(copy.saved).toEqual([]);
 
   readResult = { ok: false, kind: "unreachable" };
   for (const cb of [...scheduled]) {
     scheduled.clear();
     await cb();
   }
-  expect(cards.at(-1)?.status).toBe("");
+  expect(copy.cards.at(-1)?.status).toBe("");
   for (const cb of [...scheduled]) {
     scheduled.clear();
     await cb();
   }
-  expect(cards.at(-1)).toEqual({
+  expect(copy.cards.at(-1)).toEqual({
     room: "Study",
     level: "50%",
     bar: 50,
     status: "Offline",
   });
-  engine.disappear(id);
+  engine.disappear(copy.id);
 });
 
 test("lightConnector passes its 300 ms sendQuietPeriod and sendInterval to DialEngine and allows overrides", () => {
@@ -330,16 +313,6 @@ test("check 8: Turn below 1 percent sends off and shows Off, Dial press toggles 
     brightness: mustPercent(6),
   };
   const sent: LightState[] = [];
-  const cards: LightCard[] = [];
-  let waitResolve: (() => void) | undefined;
-  let waitLevel = "";
-  const waitForLevel = (level: string): Promise<void> => {
-    if (cards.at(-1)?.level === level) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      waitLevel = level;
-      waitResolve = resolve;
-    });
-  };
   const engine = new DialEngine(
     { log: () => {}, schedule: () => () => {} },
     lightConnector({
@@ -362,57 +335,44 @@ test("check 8: Turn below 1 percent sends off and shows Off, Dial press toggles 
       sendInterval: mustMilliseconds(0),
     }),
   );
-  const id = mustActionId("dial-press-8");
-  await engine.appear({
-    id,
-    setFeedbackLayout: () => Promise.resolve(),
-    setFeedback: (card) => {
-      cards.push(card);
-      if (card.level === waitLevel && waitResolve) {
-        const done = waitResolve;
-        waitResolve = undefined;
-        done();
-      }
-      return Promise.resolve();
-    },
-    saveRemembered: () => Promise.resolve(),
-  });
+  const copy = makeLightCopy("dial-press-8");
+  await engine.appear(copy.action);
 
-  await engine.turn(id, mustClicks(-3));
-  await waitForLevel("Off");
+  await engine.turn(copy.id, mustClicks(-3));
+  await copy.waitForLevel("Off");
   expect(sent).toEqual([{ roomName: "Study", power: "off" }]);
-  expect(cards.at(-1)).toEqual({
+  expect(copy.cards.at(-1)).toEqual({
     room: "Study",
     level: "Off",
     bar: 0,
     status: "",
   });
 
-  await engine.dialPress(id);
-  await waitForLevel("65%");
+  await engine.dialPress(copy.id);
+  await copy.waitForLevel("65%");
   expect(sent).toEqual([
     { roomName: "Study", power: "off" },
     { roomName: "Study", power: "restoring" },
   ]);
-  expect(cards.at(-1)).toEqual({
+  expect(copy.cards.at(-1)).toEqual({
     room: "Study",
     level: "65%",
     bar: 65,
     status: "",
   });
 
-  await engine.dialPress(id);
-  await waitForLevel("Off");
+  await engine.dialPress(copy.id);
+  await copy.waitForLevel("Off");
   expect(sent).toEqual([
     { roomName: "Study", power: "off" },
     { roomName: "Study", power: "restoring" },
     { roomName: "Study", power: "off" },
   ]);
 
-  await engine.stripTap(id, "short");
-  await engine.stripTap(id, "long");
+  await engine.stripTap(copy.id, "short");
+  await engine.stripTap(copy.id, "long");
   expect(sent).toHaveLength(3);
-  engine.disappear(id);
+  engine.disappear(copy.id);
 });
 
 test("check 8: three separate counter-clockwise Clicks from 6 percent end off with one off request and no on request", async () => {
@@ -422,7 +382,6 @@ test("check 8: three separate counter-clockwise Clicks from 6 percent end off wi
     brightness: mustPercent(6),
   };
   const sent: LightState[] = [];
-  const cards: LightCard[] = [];
   const timers: Array<{
     readonly dueAt: number;
     readonly callback: () => Promise<void>;
@@ -450,20 +409,12 @@ test("check 8: three separate counter-clockwise Clicks from 6 percent end off wi
       log: () => {},
     }),
   );
-  const id = mustActionId("dial-three-down");
-  await engine.appear({
-    id,
-    setFeedbackLayout: () => Promise.resolve(),
-    setFeedback: (card) => {
-      cards.push(card);
-      return Promise.resolve();
-    },
-    saveRemembered: () => Promise.resolve(),
-  });
+  const copy = makeLightCopy("dial-three-down");
+  await engine.appear(copy.action);
 
-  await engine.turn(id, mustClicks(-1));
-  await engine.turn(id, mustClicks(-1));
-  await engine.turn(id, mustClicks(-1));
+  await engine.turn(copy.id, mustClicks(-1));
+  await engine.turn(copy.id, mustClicks(-1));
+  await engine.turn(copy.id, mustClicks(-1));
 
   now = 300;
   for (const timer of [...timers]) {
@@ -474,11 +425,59 @@ test("check 8: three separate counter-clockwise Clicks from 6 percent end off wi
   }
 
   expect(sent).toEqual([{ roomName: "Study", power: "off" }]);
-  expect(cards.at(-1)).toEqual({
+  expect(copy.cards.at(-1)).toEqual({
     room: "Study",
     level: "Off",
     bar: 0,
     status: "",
   });
-  engine.disappear(id);
+  engine.disappear(copy.id);
+});
+
+test("Turn while restoring leaves state unchanged and does not override the restore", async () => {
+  const restoring: LightState = { roomName: "Study", power: "restoring" };
+  expect(turnLight(restoring, mustClicks(1), defaultBrightnessStep)).toEqual({
+    kind: "unchanged",
+  });
+  expect(turnLight(restoring, mustClicks(-1), defaultBrightnessStep)).toEqual({
+    kind: "unchanged",
+  });
+
+  let device: LightState = { roomName: "Study", power: "off" };
+  const sent: LightState[] = [];
+  let resolveSend:
+    | ((result: ConnectorResult<LightState>) => void)
+    | undefined;
+  const engine = new DialEngine(
+    { log: () => {}, schedule: () => () => {} },
+    lightConnector({
+      read: () => Promise.resolve({ ok: true, data: device }),
+      set: (target) => {
+        sent.push(target);
+        return new Promise<ConnectorResult<LightState>>((resolve) => {
+          resolveSend = resolve;
+        });
+      },
+      log: () => {},
+      sendQuietPeriod: mustMilliseconds(0),
+      sendInterval: mustMilliseconds(0),
+    }),
+  );
+  const copy = makeLightCopy("dial-restoring");
+  await engine.appear(copy.action);
+
+  await engine.dialPress(copy.id);
+  await engine.turn(copy.id, mustClicks(1));
+  device = { roomName: "Study", power: "on", brightness: mustPercent(65) };
+  resolveSend?.({ ok: true, data: device });
+  await copy.waitForLevel("65%");
+
+  expect(sent).toEqual([{ roomName: "Study", power: "restoring" }]);
+  expect(copy.cards.at(-1)).toEqual({
+    room: "Study",
+    level: "65%",
+    bar: 65,
+    status: "",
+  });
+  engine.disappear(copy.id);
 });
