@@ -1759,5 +1759,47 @@
     "red": [
       "a plain bun test run stopped by SIGTERM leaves no xdg-state folder in the temp folder"
     ]
+  },
+  {
+    "id": "smoke-plugin-shares-the-runner-group",
+    "edits": [
+      {
+        "file": "scripts/smoke-node.ts",
+        "find": "      detached: true,\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/smoke-node.test.ts"],
+    "red": [
+      "smoke:node stopped by SIGTERM stops the plugin process group and removes its temp folder"
+    ]
+  },
+  {
+    "id": "smoke-plugin-never-killed-after-grace",
+    "edits": [
+      {
+        "file": "scripts/smoke-node.ts",
+        "find": "  stopProcess(pid, true, \"SIGKILL\");\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/smoke-node.test.ts"],
+    "red": [
+      "smoke:node stopped by SIGTERM stops the plugin process group and removes its temp folder"
+    ]
+  },
+  {
+    "id": "smoke-scratch-folder-kept",
+    "edits": [
+      {
+        "file": "scripts/smoke-node.ts",
+        "find": "  rmSync(scratch, { recursive: true, force: true });\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/smoke-node.test.ts"],
+    "red": [
+      "smoke:node stopped by SIGTERM stops the plugin process group and removes its temp folder"
+    ]
   }
 ]

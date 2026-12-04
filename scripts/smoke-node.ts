@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { stopProcess } from "./test-run.ts";
 
 const root = resolve(import.meta.dir, "..");
 const pluginUuid = "com.example.wikideck";
@@ -20,6 +21,8 @@ const firstPerson = "Bea";
 const firstLink = "obsidian://open?vault=example-vault&file=People%2FBea";
 const waitMilliseconds = 20000;
 const minimumNodeMajor = 20;
+const scratchPrefix = "smoke-node-";
+const stopGraceMilliseconds = 2000;
 
 type Message = Readonly<Record<string, unknown>>;
 
@@ -83,7 +86,7 @@ if (major < minimumNodeMajor)
     `The smoke run needs Node ${String(minimumNodeMajor)} or newer, found ${String(major)}.`,
   );
 
-const scratch = mkdtempSync(join(tmpdir(), "smoke-node-"));
+const scratch = mkdtempSync(join(tmpdir(), scratchPrefix));
 const pluginFolder = join(scratch, "plugin");
 const stubFolder = join(scratch, "stub");
 const openedFile = join(scratch, "opened.txt");
@@ -92,6 +95,43 @@ const listeners = new Set<() => void>();
 let child: ReturnType<typeof spawn> | undefined;
 let server: ReturnType<typeof Bun.serve> | undefined;
 let deck: { readonly send: (text: string) => unknown } | undefined;
+
+function removeScratch(): void {
+  rmSync(scratch, { recursive: true, force: true });
+}
+
+async function stopPluginGroup(): Promise<void> {
+  const pid = child?.pid;
+  if (child === undefined || pid === undefined) return;
+  const exited = new Promise<void>((done) => {
+    if (child?.exitCode !== null || child.signalCode !== null) done();
+    else child.once("exit", () => done());
+  });
+  stopProcess(pid, true, "SIGTERM");
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    exited,
+    new Promise<void>((done) => {
+      grace = setTimeout(done, stopGraceMilliseconds);
+    }),
+  ]);
+  clearTimeout(grace);
+  stopProcess(pid, true, "SIGKILL");
+}
+
+const stopSignals = [
+  ["SIGHUP", 1],
+  ["SIGINT", 2],
+  ["SIGTERM", 15],
+] as const;
+for (const [signal, number] of stopSignals)
+  process.on(signal, () => {
+    void stopPluginGroup().then(() => {
+      removeScratch();
+      process.exit(128 + number);
+    });
+  });
+process.on("exit", removeScratch);
 
 function subscribeFolder(retry: () => void): () => void {
   const watcher = watch(scratch, retry);
@@ -192,6 +232,7 @@ try {
     ],
     {
       cwd: pluginFolder,
+      detached: true,
       stdio: "ignore",
       env: {
         ...process.env,
@@ -246,7 +287,7 @@ try {
     `smoke:node passed on Node ${String(major)}: the Person key drew ${firstPerson} and a press ran open for the first note.\n`,
   );
 } finally {
-  child?.kill();
+  await stopPluginGroup();
   await server?.stop(true);
-  rmSync(scratch, { recursive: true, force: true });
+  removeScratch();
 }
