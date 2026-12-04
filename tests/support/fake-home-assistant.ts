@@ -13,11 +13,17 @@ type TurnOnCall = {
   readonly brightness_pct: unknown;
 };
 
+type TurnOffCall = {
+  readonly entity_id: unknown;
+};
+
 export type FakeHomeAssistant = {
   readonly url: string;
   readonly lights: Map<string, FakeLight>;
   readonly authHeaders: string[];
   readonly turnOnCalls: TurnOnCall[];
+  readonly turnOnPayloads: unknown[];
+  readonly turnOffCalls: TurnOffCall[];
   setFailStatus: (status: number | undefined) => void;
   setSilentTurnOn: (silent: boolean) => void;
   close: () => void;
@@ -57,6 +63,7 @@ function collectEntityIds(raw: unknown): string[] {
 async function handleTurnOn(
   lights: Map<string, FakeLight>,
   turnOnCalls: TurnOnCall[],
+  turnOnPayloads: unknown[],
   request: Request,
 ): Promise<Response> {
   const body: unknown = await request.json();
@@ -64,11 +71,39 @@ async function handleTurnOn(
   const entityId: unknown = isObj ? Reflect.get(body, "entity_id") : undefined;
   const pct: unknown = isObj ? Reflect.get(body, "brightness_pct") : undefined;
   turnOnCalls.push({ entity_id: entityId, brightness_pct: pct });
+  turnOnPayloads.push(body);
   if (typeof pct === "number") {
     const scaled = Math.round((pct / 100) * 255);
     for (const id of collectEntityIds(entityId)) {
       lights.set(id, { state: "on", brightness: scaled });
     }
+  } else {
+    for (const id of collectEntityIds(entityId)) {
+      const existing = lights.get(id);
+      lights.set(id, {
+        state: "on",
+        brightness: existing?.brightness ?? 255,
+      });
+    }
+  }
+  return Response.json([]);
+}
+
+async function handleTurnOff(
+  lights: Map<string, FakeLight>,
+  turnOffCalls: TurnOffCall[],
+  request: Request,
+): Promise<Response> {
+  const body: unknown = await request.json();
+  const isObj = typeof body === "object" && body !== null;
+  const entityId: unknown = isObj ? Reflect.get(body, "entity_id") : undefined;
+  turnOffCalls.push({ entity_id: entityId });
+  for (const id of collectEntityIds(entityId)) {
+    const existing = lights.get(id);
+    lights.set(id, {
+      state: "off",
+      brightness: existing?.brightness ?? 0,
+    });
   }
   return Response.json([]);
 }
@@ -79,6 +114,8 @@ export function startFakeHomeAssistant(
   const lights = new Map<string, FakeLight>(Object.entries(initial));
   const authHeaders: string[] = [];
   const turnOnCalls: TurnOnCall[] = [];
+  const turnOnPayloads: unknown[] = [];
+  const turnOffCalls: TurnOffCall[] = [];
   let failStatus: number | undefined;
   let silentTurnOn = false;
 
@@ -103,7 +140,14 @@ export function startFakeHomeAssistant(
         pathname === "/api/services/light/turn_on"
       ) {
         if (silentTurnOn) return new Promise<Response>(() => {});
-        return handleTurnOn(lights, turnOnCalls, request);
+        return handleTurnOn(lights, turnOnCalls, turnOnPayloads, request);
+      }
+      if (
+        request.method === "POST" &&
+        pathname === "/api/services/light/turn_off"
+      ) {
+        if (silentTurnOn) return new Promise<Response>(() => {});
+        return handleTurnOff(lights, turnOffCalls, request);
       }
       return new Response("not found", { status: 404 });
     },
@@ -114,6 +158,8 @@ export function startFakeHomeAssistant(
     lights,
     authHeaders,
     turnOnCalls,
+    turnOnPayloads,
+    turnOffCalls,
     setFailStatus: (status) => {
       failStatus = status;
     },

@@ -146,13 +146,18 @@ export async function readRoomLights(
   return { ok: true, output: combineRoomLights(setting.roomName, states) };
 }
 
-export async function setRoomLightsBrightness(
+type ServicePostResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+
+async function postLightService(
   setting: LightDialSetting,
   token: string,
-  target: BrightnessPercent,
-  fetchImpl: typeof fetch = fetch,
-): Promise<LightClientResult> {
-  const endpoint = `${setting.homeAssistantUrl}/api/services/light/turn_on`;
+  service: "turn_on" | "turn_off",
+  payload: Readonly<Record<string, unknown>>,
+  fetchImpl: typeof fetch,
+): Promise<ServicePostResult> {
+  const endpoint = `${setting.homeAssistantUrl}/api/services/light/${service}`;
   let response: Response;
   try {
     response = await fetchImpl(endpoint, {
@@ -161,10 +166,7 @@ export async function setRoomLightsBrightness(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        entity_id: setting.roomLights.map((light) => light.value),
-        brightness_pct: target.value,
-      }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(homeAssistantTimeoutMilliseconds),
     });
   } catch {
@@ -173,6 +175,26 @@ export async function setRoomLightsBrightness(
   if (!response.ok) {
     return { ok: false, kind: "refused" };
   }
+  return { ok: true };
+}
+
+export async function setRoomLightsBrightness(
+  setting: LightDialSetting,
+  token: string,
+  target: BrightnessPercent,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LightClientResult> {
+  const posted = await postLightService(
+    setting,
+    token,
+    "turn_on",
+    {
+      entity_id: setting.roomLights.map((light) => light.value),
+      brightness_pct: target.value,
+    },
+    fetchImpl,
+  );
+  if (!posted.ok) return posted;
   return {
     ok: true,
     output: {
@@ -181,4 +203,39 @@ export async function setRoomLightsBrightness(
       brightnessPercent: target.value,
     },
   };
+}
+
+export async function turnRoomLightsOff(
+  setting: LightDialSetting,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LightClientResult> {
+  const posted = await postLightService(
+    setting,
+    token,
+    "turn_off",
+    { entity_id: setting.roomLights.map((light) => light.value) },
+    fetchImpl,
+  );
+  if (!posted.ok) return posted;
+  return {
+    ok: true,
+    output: { roomName: setting.roomName, power: "off" },
+  };
+}
+
+export async function turnRoomLightsOn(
+  setting: LightDialSetting,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LightClientResult> {
+  const posted = await postLightService(
+    setting,
+    token,
+    "turn_on",
+    { entity_id: setting.roomLights.map((light) => light.value) },
+    fetchImpl,
+  );
+  if (!posted.ok) return posted;
+  return readRoomLights(setting, token, fetchImpl);
 }

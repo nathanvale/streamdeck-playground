@@ -30,6 +30,13 @@ export function lightCard(
             bar: 0,
             status,
           };
+        case "restoring":
+          return {
+            room: copy.state.roomName,
+            level: "On",
+            bar: 0,
+            status,
+          };
         case "on":
           return {
             room: copy.state.roomName,

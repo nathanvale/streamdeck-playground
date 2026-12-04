@@ -37,6 +37,23 @@ export function mustActionId(value: string): ActionId {
   return result.value;
 }
 
+export async function expectRejectedMessage(
+  run: () => Promise<void>,
+  expectedMessage: string,
+): Promise<void> {
+  let caught: unknown;
+  try {
+    await run();
+  } catch (error: unknown) {
+    caught = error;
+  }
+  if (!(caught instanceof Error) || caught.message !== expectedMessage) {
+    throw new Error(
+      `expected error "${expectedMessage}", got ${String(caught)}`,
+    );
+  }
+}
+
 export function mustClicks(value: number): Clicks {
   const result = clicks(value);
   if (!result.ok) throw new Error(`invalid clicks: ${String(value)}`);
@@ -79,6 +96,7 @@ export function fakeHarness(options?: {
     freshness: "fresh" | "stale",
   ) => FakeCard;
   turn?: (state: FakeState, delta: Clicks) => TurnResult<FakeState>;
+  pressTarget?: (state: FakeState) => TurnResult<FakeState>;
   send?: (target: FakeState) => Promise<ConnectorResult<FakeState>>;
   sendGathering?: SendGathering;
 }) {
@@ -133,6 +151,7 @@ export function fakeHarness(options?: {
             stale: freshness === "stale",
           },
     remember: (state) => state.tag,
+    ...(options?.pressTarget ? { pressTarget: options.pressTarget } : {}),
     ...(options?.send ? { send: options.send } : {}),
     ...(options?.sendGathering ? { sendGathering: options.sendGathering } : {}),
   };
