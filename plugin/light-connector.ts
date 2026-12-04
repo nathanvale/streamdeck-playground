@@ -17,6 +17,7 @@ import type { LightCard } from "./light-card.ts";
 
 export type LightState =
   | { readonly roomName: string; readonly power: "off" }
+  | { readonly roomName: string; readonly power: "restoring" }
   | {
       readonly roomName: string;
       readonly power: "on";
@@ -72,7 +73,8 @@ export function turnLight(
 ): TurnResult<LightState> {
   if (delta === 0) return { kind: "unchanged" };
   switch (state.power) {
-    case "off": {
+    case "off":
+    case "restoring": {
       const target =
         delta > 0
           ? clampBrightness(minBrightnessPercent + (delta - 1) * step)
@@ -87,7 +89,14 @@ export function turnLight(
       };
     }
     case "on": {
-      const target = clampBrightness(state.brightness.value + delta * step);
+      const raw = state.brightness.value + delta * step;
+      if (raw < minBrightnessPercent) {
+        return {
+          kind: "changed",
+          next: { roomName: state.roomName, power: "off" },
+        };
+      }
+      const target = clampBrightness(raw);
       if (target.value === state.brightness.value) {
         return { kind: "unchanged" };
       }
@@ -100,6 +109,26 @@ export function turnLight(
         },
       };
     }
+    default: {
+      const unexpected: never = state satisfies never;
+      throw new Error(`unexpected-power:${String(unexpected)}`);
+    }
+  }
+}
+
+function pressLight(state: LightState): TurnResult<LightState> {
+  switch (state.power) {
+    case "off":
+      return {
+        kind: "changed",
+        next: { roomName: state.roomName, power: "restoring" },
+      };
+    case "on":
+    case "restoring":
+      return {
+        kind: "changed",
+        next: { roomName: state.roomName, power: "off" },
+      };
     default: {
       const unexpected: never = state satisfies never;
       throw new Error(`unexpected-power:${String(unexpected)}`);
@@ -123,6 +152,8 @@ export function lightConnector(
         case "off":
           ports.log({ power: "off" });
           return;
+        case "restoring":
+          return;
         case "on":
           ports.log({ power: "on", brightness: state.brightness.value });
           return;
@@ -137,6 +168,9 @@ export function lightConnector(
     },
     turn(state, delta) {
       return turnLight(state, delta, step);
+    },
+    pressTarget(state) {
+      return pressLight(state);
     },
     send(target) {
       return ports.set(target);

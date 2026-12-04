@@ -149,19 +149,33 @@ export function lightCliRunner(
     read: () =>
       invoke(["light", "read", "--json"], "streamdeck-playground.light-read"),
     set: (target) => {
-      if (target.power === "off") {
-        return Promise.resolve({ ok: false, kind: "refused" });
+      switch (target.power) {
+        case "off":
+          return invoke(
+            ["light", "set", "--power", "off", "--json"],
+            "streamdeck-playground.light-set",
+          );
+        case "restoring":
+          return invoke(
+            ["light", "set", "--power", "on", "--json"],
+            "streamdeck-playground.light-set",
+          );
+        case "on":
+          return invoke(
+            [
+              "light",
+              "set",
+              "--brightness",
+              String(target.brightness.value),
+              "--json",
+            ],
+            "streamdeck-playground.light-set",
+          );
+        default: {
+          const unexpected: never = target satisfies never;
+          throw new Error(`unexpected-power:${String(unexpected)}`);
+        }
       }
-      return invoke(
-        [
-          "light",
-          "set",
-          "--brightness",
-          String(target.brightness.value),
-          "--json",
-        ],
-        "streamdeck-playground.light-set",
-      );
     },
   };
 }

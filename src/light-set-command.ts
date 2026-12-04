@@ -7,10 +7,95 @@ import {
   maxBrightnessPercent,
   minBrightnessPercent,
 } from "./light-brands.ts";
+import type { BrightnessPercent } from "./light-brands.ts";
 import { fetchLightToken, loadLightSetting } from "./light-call.ts";
-import { setRoomLightsBrightness } from "./light-client.ts";
+import {
+  setRoomLightsBrightness,
+  turnRoomLightsOff,
+  turnRoomLightsOn,
+} from "./light-client.ts";
 import { lightCauseTable } from "./light-commands.ts";
 import { lightSetStateRoot } from "./light-setting.ts";
+import type { LightDialSetting } from "./light-setting.ts";
+
+type LightSetRequest =
+  | { readonly kind: "brightness"; readonly brightness: BrightnessPercent }
+  | { readonly kind: "power"; readonly power: "on" | "off" };
+
+function parseLightSetRequest(
+  rawBrightness: number | undefined,
+  rawPower: string | undefined,
+): LightSetRequest | undefined {
+  if (rawBrightness !== undefined && rawPower !== undefined) return undefined;
+  if (rawBrightness !== undefined) {
+    const target = brightnessPercent(rawBrightness);
+    return target.ok
+      ? { kind: "brightness", brightness: target.value }
+      : undefined;
+  }
+  if (rawPower === "on" || rawPower === "off") {
+    return { kind: "power", power: rawPower };
+  }
+  return undefined;
+}
+
+function lightSetEffect(
+  request: LightSetRequest,
+): "light.turn_on" | "light.turn_off" {
+  return request.kind === "power" && request.power === "off"
+    ? "light.turn_off"
+    : "light.turn_on";
+}
+
+function runLightSetRequest(
+  setting: LightDialSetting,
+  token: string,
+  request: LightSetRequest,
+) {
+  switch (request.kind) {
+    case "brightness":
+      return setRoomLightsBrightness(setting, token, request.brightness);
+    case "power":
+      return request.power === "off"
+        ? turnRoomLightsOff(setting, token)
+        : turnRoomLightsOn(setting, token);
+    default: {
+      const unexpected: never = request satisfies never;
+      throw new Error(`unexpected-request:${String(unexpected)}`);
+    }
+  }
+}
+
+function lightSetCompletedMessage(request: LightSetRequest): string {
+  switch (request.kind) {
+    case "brightness":
+      return `Set brightness to ${String(request.brightness.value)}%.`;
+    case "power":
+      return request.power === "off"
+        ? "Switched the Room lights off."
+        : "Switched the Room lights on.";
+    default: {
+      const unexpected: never = request satisfies never;
+      throw new Error(`unexpected-request:${String(unexpected)}`);
+    }
+  }
+}
+
+function lightSetUnconfirmedMessage(
+  request: LightSetRequest,
+  how: string,
+): string {
+  switch (request.kind) {
+    case "brightness":
+      return `Sent brightness ${String(request.brightness.value)}% to the Room lights; Home Assistant ${how}, so the outcome is unknown.`;
+    case "power":
+      return `Sent ${request.power} to the Room lights; Home Assistant ${how}, so the outcome is unknown.`;
+    default: {
+      const unexpected: never = request satisfies never;
+      throw new Error(`unexpected-request:${String(unexpected)}`);
+    }
+  }
+}
 
 const lightReadIdentity = "streamdeck-playground.light-read";
 const neverCreatableStateRoot = "/dev/null/streamdeck-playground-light-set";
@@ -43,7 +128,7 @@ export function buildLightSet(
     identity: "streamdeck-playground.light-set",
     route: ["light", "set"],
     summary:
-      "Set the Room lights to an absolute brightness percentage from 1 to 100.",
+      "Set the Room lights to an absolute brightness percentage from 1 to 100, or switch them on or off.",
     input: {
       ...noInput,
       options: [
@@ -51,7 +136,7 @@ export function buildLightSet(
           name: "--brightness",
           aliases: [],
           summary: "Absolute brightness percentage from 1 to 100.",
-          required: true,
+          required: false,
           repeatable: false,
           value: {
             kind: "integer",
@@ -59,11 +144,26 @@ export function buildLightSet(
             maximum: maxBrightnessPercent,
           },
         },
+        {
+          name: "--power",
+          aliases: [],
+          summary:
+            "Switch the Room lights on (restoring last level and colour) or off.",
+          required: false,
+          repeatable: false,
+          value: {
+            kind: "string",
+            minLength: 2,
+            maxLength: 3,
+            choices: ["on", "off"],
+            pattern: null,
+          },
+        },
       ],
     },
     capabilities: { programs: true },
     effectClass: "external",
-    effects: ["light.turn_on"],
+    effects: ["light.turn_on", "light.turn_off"],
     ifNoResult: state.addon.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_LIGHT_SET_HELD",
     unresolvedCaseCause: "DOMAIN_LIGHT_SET_UNRESOLVED",
@@ -127,17 +227,16 @@ export function buildLightSet(
       }),
       station(lightCauseTable, {
         ...stationWords,
-        reachability: "declared-unreachable",
-        unreachableRationale:
-          "The command's input boundary refuses a brightness outside 1 to 100 before the handler runs.",
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "DOMAIN_LIGHT_REFUSED",
-        trigger: "The brightness is not an integer from 1 to 100.",
-        repairAction: "Give a brightness that is an integer from 1 to 100.",
+        trigger:
+          "Neither --brightness nor --power was given, or both were given together.",
+        repairAction:
+          "Give either --brightness (1 to 100) or --power (on or off), not both.",
         guidance: {
           next: {
             kind: "instruction",
-            text: "Run light set again with a brightness from 1 to 100.",
+            text: "Run light set again with either --brightness or --power.",
           },
         },
         independentObservable: "streamdeck-playground.light-set:refused",
@@ -217,15 +316,19 @@ export function buildLightSet(
       }),
     ],
     run: async (input, context) => {
-      const target = brightnessPercent(input["--brightness"]);
-      if (!target.ok) {
+      const request = parseLightSetRequest(
+        input["--brightness"],
+        input["--power"],
+      );
+      if (request === undefined) {
         return context.result(
           {
             commandIdentity: "streamdeck-playground.light-set",
             causeCode: "DOMAIN_LIGHT_REFUSED",
           },
           {
-            message: "Brightness must be an integer from 1 to 100.",
+            message:
+              "Give either --brightness (1 to 100) or --power (on or off), not both.",
             data: null,
             effects: noEffects,
           },
@@ -271,8 +374,16 @@ export function buildLightSet(
       const { setting, token } = prepared;
       const lights = setting.roomLights.map((light) => light.value);
       const sent: {
-        value?: Awaited<ReturnType<typeof setRoomLightsBrightness>>;
+        value?: Awaited<ReturnType<typeof runLightSetRequest>>;
       } = {};
+      const effectName = lightSetEffect(request);
+      const facts =
+        request.kind === "brightness"
+          ? {
+              roomName: setting.roomName,
+              brightnessPercent: request.brightness.value,
+            }
+          : { roomName: setting.roomName, power: request.power };
       const outcome = await state.addon.transaction(
         context.state,
         {
@@ -280,16 +391,13 @@ export function buildLightSet(
           scope: {
             resources: lights.map((key) => ({ resource: "light", key })),
           },
-          facts: {
-            roomName: setting.roomName,
-            brightnessPercent: target.value.value,
-          },
+          facts,
           supersedeUnresolved: true,
         },
         async (transaction) => {
           sent.value = await transaction.record(
-            "light.turn_on",
-            () => setRoomLightsBrightness(setting, token, target.value),
+            effectName,
+            () => runLightSetRequest(setting, token, request),
             (result) => Promise.resolve(result.ok),
           );
         },
@@ -331,7 +439,7 @@ export function buildLightSet(
             causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
           },
           {
-            message: `Set brightness to ${String(target.value.value)}%.`,
+            message: lightSetCompletedMessage(request),
             data: result.output,
             transaction: outcome.proof,
           },
@@ -347,7 +455,7 @@ export function buildLightSet(
           causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
         },
         {
-          message: `Sent brightness ${String(target.value.value)}% to the Room lights; Home Assistant ${how}, so the outcome is unknown.`,
+          message: lightSetUnconfirmedMessage(request, how),
           data: null,
           transaction: outcome.proof,
         },

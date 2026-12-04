@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { ConnectorResult } from "../plugin/dial-engine.ts";
 import {
   deferred,
+  expectRejectedMessage,
   fakeHarness,
   makeSendGathering,
   mustActionId,
@@ -247,36 +248,32 @@ test("disappear during a failed read skips onReadFailure", async () => {
   expect(a.cards).toEqual([]);
 });
 
-test("layout failure after disappear still logs a display error", async () => {
+test("layout and render failures after disappear still log display errors", async () => {
   const layout = deferred<void>();
-  const h = fakeHarness();
-  const a = h.makeCopy("a", {
-    setFeedbackLayout: () => layout.promise,
-  });
-  const appearing = h.engine.appear(a.action);
-  h.engine.disappear(a.id);
+  const h1 = fakeHarness();
+  const a1 = h1.makeCopy("a", { setFeedbackLayout: () => layout.promise });
+  const appearing1 = h1.engine.appear(a1.action);
+  h1.engine.disappear(a1.id);
   layout.reject(new Error("layout-failed"));
-  await appearing;
-  expect(a.cards).toEqual([]);
-  expect(h.logs).toEqual([{ errorKind: "display" }]);
-});
+  await appearing1;
+  expect(a1.cards).toEqual([]);
+  expect(h1.logs).toEqual([{ errorKind: "display" }]);
 
-test("render failure after disappear still logs a display error", async () => {
   const render = deferred<void>();
   const renderStarted = deferred<void>();
-  const h = fakeHarness();
-  const a = h.makeCopy("a", {
+  const h2 = fakeHarness();
+  const a2 = h2.makeCopy("a", {
     setFeedback: () => {
       renderStarted.resolve();
       return render.promise;
     },
   });
-  const appearing = h.engine.appear(a.action);
+  const appearing2 = h2.engine.appear(a2.action);
   await renderStarted.promise;
-  h.engine.disappear(a.id);
+  h2.engine.disappear(a2.id);
   render.reject(new Error("render-failed"));
-  await appearing;
-  expect(h.logs).toEqual([{ errorKind: "display" }]);
+  await appearing2;
+  expect(h2.logs).toEqual([{ errorKind: "display" }]);
 });
 
 test("send updates the strip before the send lands, keeps clicks during a send, sends one at a time, and sends the combined target next", async () => {
@@ -396,18 +393,8 @@ test("T1: a rejecting fetch is treated as a bug and does not mark the card stale
   const h = fakeHarness();
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
-
   h.setRead(() => Promise.reject(new Error("unexpected-fetch-bug")));
-  let caught: unknown;
-  try {
-    await h.tick();
-  } catch (error: unknown) {
-    caught = error;
-  }
-  expect(caught).toBeInstanceOf(Error);
-  expect(caught instanceof Error ? caught.message : "").toBe(
-    "unexpected-fetch-bug",
-  );
+  await expectRejectedMessage(() => h.tick(), "unexpected-fetch-bug");
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
   expect(h.readEvents).toEqual(["ok:v1"]);
   h.engine.disappear(a.id);
@@ -423,16 +410,8 @@ test("T2: a throwing merge surfaces as a bug and does not turn the card stale", 
   });
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
-
   shouldThrow = true;
-  let caught: unknown;
-  try {
-    await h.tick();
-  } catch (error: unknown) {
-    caught = error;
-  }
-  expect(caught).toBeInstanceOf(Error);
-  expect(caught instanceof Error ? caught.message : "").toBe("merge-bug");
+  await expectRejectedMessage(() => h.tick(), "merge-bug");
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
   h.engine.disappear(a.id);
 });
@@ -450,16 +429,8 @@ test("T2: a throwing card surfaces as a bug instead of logging a display error",
   });
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
-
   shouldThrow = true;
-  let caught: unknown;
-  try {
-    await h.engine.turn(a.id, mustClicks(1));
-  } catch (error: unknown) {
-    caught = error;
-  }
-  expect(caught).toBeInstanceOf(Error);
-  expect(caught instanceof Error ? caught.message : "").toBe("card-bug");
+  await expectRejectedMessage(() => h.engine.turn(a.id, mustClicks(1)), "card-bug");
   expect(h.logs).toEqual([]);
   h.engine.disappear(a.id);
 });
@@ -496,5 +467,32 @@ test("gathers fast Clicks into one send after quiet period or interval and reads
   await a.waitForCard("real9");
   expect(sent).toEqual([6, 9]);
   expect(h.readEvents).toEqual(["ok:v1", "ok:real6", "ok:real9"]);
+  h.engine.disappear(a.id);
+});
+
+test("dialPress with pressTarget sends immediately, bypasses gathering, and reads back", async () => {
+  const sent: string[] = [];
+  let device: FakeState = { value: 1, tag: "on" };
+  const h = fakeHarness({
+    fetch: () => Promise.resolve({ ok: true, data: device }),
+    pressTarget: (state) => ({
+      kind: "changed",
+      next: state.value === 0 ? { value: 1, tag: "restoring" } : { value: 0, tag: "off" },
+    }),
+    send: (target) => {
+      sent.push(target.tag);
+      device = target.value === 0 ? { value: 0, tag: "readOff" } : { value: 5, tag: "restored5" };
+      return Promise.resolve({ ok: true, data: target });
+    },
+    sendGathering: makeSendGathering(300, 300),
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+  await h.engine.dialPress(a.id);
+  await a.waitForCard("readOff");
+  await h.engine.dialPress(a.id);
+  await a.waitForCard("restored5");
+  expect(sent).toEqual(["off", "restoring"]);
+  expect(h.readEvents).toEqual(["ok:on", "ok:readOff", "ok:restored5"]);
   h.engine.disappear(a.id);
 });

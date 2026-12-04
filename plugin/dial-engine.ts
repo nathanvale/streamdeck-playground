@@ -14,12 +14,7 @@ import type {
 
 export type { DialCopyState };
 
-export type ConnectorErrorKind =
-  | "feed"
-  | "setting"
-  | "token"
-  | "unreachable"
-  | "refused";
+export type ConnectorErrorKind = "feed" | "setting" | "token" | "unreachable" | "refused";
 
 export type ConnectorResult<Value> =
   | { readonly ok: true; readonly data: Value }
@@ -67,6 +62,7 @@ export type Connector<State, Card, Data = State> = {
   readonly onRead?: (data: Data) => void;
   readonly onReadFailure?: (kind: ConnectorErrorKind) => void;
   readonly turn: (state: State, delta: Clicks) => TurnResult<State>;
+  readonly pressTarget?: (state: State) => TurnResult<State>;
   readonly send?: (target: State) => Promise<ConnectorResult<State>>;
   readonly sendGathering?: SendGathering;
   readonly press: (state: State) => Promise<void>;
@@ -147,42 +143,58 @@ export class DialEngine<State, Card, Data = State> {
     this.#copies.delete(id);
   }
 
-  async turn(id: ActionId, delta: Clicks): Promise<void> {
+  turn(id: ActionId, delta: Clicks): Promise<void> {
     const copy = this.#copies.get(id);
-    if (!copy) return;
+    if (!copy) return Promise.resolve();
     const shown = shownState(copy.reading);
-    if (shown.kind === "unread") return;
+    if (shown.kind === "unread") return Promise.resolve();
     const turned = this.#connector.turn(shown.state, delta);
     switch (turned.kind) {
       case "unchanged":
-        return;
+        return Promise.resolve();
       case "changed":
         break;
       default:
         return assertNever(turned satisfies never);
     }
+    return this.#applyTarget(copy, turned.next, "gathered");
+  }
+
+  dialPress(id: ActionId): Promise<void> {
+    const copy = this.#copies.get(id);
+    if (!copy) return Promise.resolve();
+    const shown = shownState(copy.reading);
+    if (shown.kind === "unread") return Promise.resolve();
+    const pressTarget = this.#connector.pressTarget;
+    if (pressTarget !== undefined) {
+      const pressed = pressTarget(shown.state);
+      switch (pressed.kind) {
+        case "unchanged":
+          return Promise.resolve();
+        case "changed":
+          return this.#applyTarget(copy, pressed.next, "immediate");
+        default:
+          return assertNever(pressed satisfies never);
+      }
+    }
+    return this.#connector.press(shown.state);
+  }
+
+  async #applyTarget(
+    copy: DialCopy<State, Card>,
+    next: State,
+    mode: "gathered" | "immediate",
+  ): Promise<void> {
     if (copy.reading.kind === "unread") return;
     const send = this.#connector.send;
     if (send === undefined) {
-      copy.reading = {
-        kind: "read",
-        real: turned.next,
-        send: { kind: "idle" },
-      };
+      copy.reading = { kind: "read", real: next, send: { kind: "idle" } };
       await this.#render(copy);
       return;
     }
-    const startFlush = this.#enqueueSend(copy, turned.next, send);
+    const startFlush = this.#enqueueSend(copy, next, send, mode);
     await this.#render(copy);
     if (startFlush) void this.#flushSend(copy, send);
-  }
-
-  async dialPress(id: ActionId): Promise<void> {
-    const copy = this.#copies.get(id);
-    if (!copy) return;
-    const shown = shownState(copy.reading);
-    if (shown.kind === "unread") return;
-    await this.#connector.press(shown.state);
   }
 
   async stripTap(id: ActionId, kind: TapKind): Promise<void> {
@@ -277,9 +289,10 @@ export class DialEngine<State, Card, Data = State> {
     copy: DialCopy<State, Card>,
     next: State,
     sendFn: (target: State) => Promise<ConnectorResult<State>>,
+    mode: "gathered" | "immediate",
   ): boolean {
     if (copy.reading.kind === "unread") return false;
-    const timing = this.#gatherTiming();
+    const timing = mode === "immediate" ? undefined : this.#gatherTiming();
     const effect =
       timing === undefined
         ? nextSendOnImmediateTurn(copy.reading.send, next)
@@ -370,11 +383,7 @@ export class DialEngine<State, Card, Data = State> {
   ): Promise<void> {
     while (this.#active(copy)) {
       const current = copy.reading;
-      if (
-        current.kind === "unread" ||
-        current.send.kind === "idle" ||
-        current.send.kind === "gathering"
-      ) {
+      if (current.kind === "unread" || current.send.kind === "idle" || current.send.kind === "gathering") {
         return;
       }
       const result = await send(current.send.inFlight);
