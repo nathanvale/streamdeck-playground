@@ -1,0 +1,1558 @@
+[
+  {
+    "id": "hold-time-zero",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-engine.ts",
+        "find": "return at - downAt >= this.#holdAfter ? \"hold\" : \"press\";",
+        "replace": "return at - downAt >= 0 ? \"hold\" : \"press\";"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/key-engine.test.ts"],
+    "red": ["a key up before the hold time is a Key press"]
+  },
+  {
+    "id": "hold-needs-longer-than-hold-time",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-engine.ts",
+        "find": "return at - downAt >= this.#holdAfter ? \"hold\" : \"press\";",
+        "replace": "return at - downAt > this.#holdAfter ? \"hold\" : \"press\";"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/key-engine.test.ts"],
+    "red": ["a key up at the hold time is a Key hold"]
+  },
+  {
+    "id": "key-up-without-down-presses",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-engine.ts",
+        "find": "if (downAt === undefined) return undefined;",
+        "replace": "if (downAt === undefined) return \"press\";"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/key-engine.test.ts"],
+    "red": ["a key up without a key down does nothing"]
+  },
+  {
+    "id": "draw-skips-no-unchanged-check",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/screen-engine.ts",
+        "find": "if (!this.#active() || card.image === this.#lastImage) return;",
+        "replace": "if (!this.#active()) return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/screen-engine.test.ts"],
+    "red": ["an unchanged card is not drawn again"]
+  },
+  {
+    "id": "draws-run-unserialised",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/screen-engine.ts",
+        "find": "const run = this.#tail.then(task);",
+        "replace": "return task();\n    const run = this.#tail.then(task);"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/screen-engine.test.ts"],
+    "red": ["draws for one copy never overlap"]
+  },
+  {
+    "id": "failed-draw-counts-as-drawn",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/screen-engine.ts",
+        "find": "if (result.ok) this.#lastImage = card.image;",
+        "replace": "this.#lastImage = card.image;\n    if (result.ok) void 0;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/screen-engine.test.ts"],
+    "red": ["a failed draw logs display and the next change draws"]
+  },
+  {
+    "id": "wire-accepts-two-connector-objects",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "if (sibling !== undefined && sibling.connector !== binding.connector)",
+        "replace": "if (false)"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["two Connector objects with one id throw"]
+  },
+  {
+    "id": "wire-accepts-duplicate-plug-id",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "if (byControl.has(binding.id))",
+        "replace": "if (false)"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a duplicate Plug id throws"]
+  },
+  {
+    "id": "wire-accepts-watch-connector",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "if (binding.readKind === \"watch\") throw new Error(watchRefusal);",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a watch Connector throws before the Live feed"]
+  },
+  {
+    "id": "wire-accepts-dial-plug",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "if (binding.recipeKind === \"dial\") throw new Error(dialRefusal);",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a dial Plug throws before the Dial engine"]
+  },
+  {
+    "id": "wire-refuses-every-plug",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "byControl.set(binding.id, binding);",
+        "replace": "byControl.set(binding.id, binding);\n    throw new Error(\"always\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a valid set of Plugs starts"]
+  },
+  {
+    "id": "unknown-control-placed",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "return { kind: \"unknownControl\", control: copy.control };",
+        "replace": "return { kind: \"placed\" };"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["appear for an unknown control returns unknownControl and logs"]
+  },
+  {
+    "id": "unknown-control-not-logged",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "ports.log({ kind: \"unknownControl\", control: copy.control });",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["appear for an unknown control returns unknownControl and logs"]
+  },
+  {
+    "id": "second-appear-keeps-old-copy-running",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "previous?.dispose();",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["appear twice with one id replaces the old copy"]
+  },
+  {
+    "id": "second-appear-skips-the-replace",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "const previous = copies.get(copy.id);",
+        "replace": "const previous = copies.get(copy.id);\n      if (previous !== undefined) return { kind: \"placed\" };"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["appear twice with one id replaces the old copy"]
+  },
+  {
+    "id": "input-before-first-read-counts",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "if (this.#lane.reading.kind === \"unread\") return;\n    if (input.kind === \"keyDown\") {",
+        "replace": "if (input.kind === \"keyDown\") {"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["input before the first read does nothing"]
+  },
+  {
+    "id": "input-for-unknown-copy-throws",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "await copies.get(copy)?.input(input);",
+        "replace": "const found = copies.get(copy);\n      if (found === undefined) throw new Error(\"no copy\");\n      await found.input(input);"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["input for an unknown copy does nothing"]
+  },
+  {
+    "id": "dial-input-counts-as-key-up",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "if (input.kind !== \"keyUp\") return;",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["dial input on a key does nothing"]
+  },
+  {
+    "id": "key-press-fires-no-intent",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "await this.#run(this.#gesture(release));",
+        "replace": "void release;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a key press on a read, known key copy returns its Intent"]
+  },
+  {
+    "id": "disappear-keeps-the-copy-known",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "copies.delete(copy);",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["disappear between key down and key up fires nothing"]
+  },
+  {
+    "id": "disappear-leaves-the-copy-mounted",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#disposed = true;\n    this.#lane.leave(this.#member);",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a read that lands after disappear draws nothing"]
+  },
+  {
+    "id": "read-never-redraws-its-copies",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "await Promise.all([...this.#members].map((member) => member.redraw()));",
+        "replace": "void 0;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a read that lands while the copy is shown draws"]
+  },
+  {
+    "id": "event-logged-every-time",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "if (stopped || ignoredEvents.has(event.kind)) return;",
+        "replace": "if (stopped) return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["events are ignored before the Live feed"]
+  },
+  {
+    "id": "stop-leaves-copies-and-reads-running",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "for (const copy of copies.values()) copy.dispose();\n      copies.clear();\n      for (const lane of lanes.values()) lane.halt();",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": [
+      "stop cancels every timer",
+      "a read that lands after stop draws nothing"
+    ]
+  },
+  {
+    "id": "stop-leaves-input-open",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "if (stopped) return;\n      await copies.get(copy)?.input(input);",
+        "replace": "await copies.get(copy)?.input(input);"
+      },
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "copies.clear();",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a press after stop does nothing"]
+  },
+  {
+    "id": "appear-after-stop-starts-a-read",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "if (stopped) return { kind: \"placed\" };",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a press after stop does nothing"]
+  },
+  {
+    "id": "every-copy-gets-its-own-reading",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "if (found !== undefined && ownsConnector(found, connector)) return found;",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["two copies of one Connector appearing together share one read"]
+  },
+  {
+    "id": "rejection-escapes-the-read",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "      return rejectedRead;",
+        "replace": "      throw new Error(\"rejects\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": [
+      "a Connector call that rejects is logged and counts as a failed read"
+    ]
+  },
+  {
+    "id": "scheduled-callback-not-caught",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "} catch {\n      this.#ports.log({ kind: \"caught\", where: \"schedule\" });\n    }",
+        "replace": "} finally {\n    }"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a scheduled callback that throws is logged and polling continues"]
+  },
+  {
+    "id": "first-failure-makes-stale",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "this.#failures >= this.#timing.staleAfterFailures",
+        "replace": "this.#failures >= 1"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["one failed read keeps the card fresh"]
+  },
+  {
+    "id": "failures-never-make-stale",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "this.#failures >= this.#timing.staleAfterFailures",
+        "replace": "this.#failures >= 99"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["two failed reads make a Stale card and a good read clears it"]
+  },
+  {
+    "id": "good-read-keeps-stale",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "this.reading = { kind: \"read\", state: result.data, freshness: \"fresh\" };",
+        "replace": "this.reading = {\n        kind: \"read\",\n        state: result.data,\n        freshness: before.kind === \"read\" ? before.freshness : \"fresh\",\n      };"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["two failed reads make a Stale card and a good read clears it"]
+  },
+  {
+    "id": "saved-view-ignored",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#view = recipe.view.parse(copy.saved);",
+        "replace": "this.#view = recipe.view.parse({});"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": [
+      "a saved view comes back through a new deckCore",
+      "appear twice with one id replaces the old copy"
+    ]
+  },
+  {
+    "id": "view-shared-by-all-copies",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "export class KeyCopy<Shared, View> implements MountedCopy {",
+        "replace": "let latest: unknown;\nexport class KeyCopy<Shared, View> implements MountedCopy {"
+      },
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#view = intent.next;",
+        "replace": "this.#view = intent.next;\n        latest = intent.next;"
+      },
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#recipe.card(this.#lane.reading, this.#view),",
+        "replace": "this.#recipe.card(this.#lane.reading, latest ?? this.#view),"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a view Intent redraws and saves only its own copy"]
+  },
+  {
+    "id": "unchanged-view-saved-again",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "if (this.#disposed || form === this.#savedForm) return;",
+        "replace": "if (this.#disposed) return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["an unchanged view is not saved again"]
+  },
+  {
+    "id": "failed-save-counts-as-saved",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "if (result.ok) this.#savedForm = form;\n    else this.#failed(\"save\");",
+        "replace": "this.#savedForm = form;\n    if (!result.ok) this.#failed(\"save\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a failed save is retried on the next draw"]
+  },
+  {
+    "id": "failed-open-flashes-nothing",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#failed(\"open\");\n    await this.#signal(\"warning\");",
+        "replace": "this.#failed(\"open\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": [
+      "a failed open flashes warning on the asking copy only",
+      "an open that rejects is a failed open"
+    ]
+  },
+  {
+    "id": "failed-open-not-logged",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#failed(\"open\");\n    await this.#signal(\"warning\");",
+        "replace": "await this.#signal(\"warning\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": [
+      "a failed open flashes warning on the asking copy only",
+      "an open that rejects is a failed open"
+    ]
+  },
+  {
+    "id": "open-rejection-escapes",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "} catch {\n      outcome = { kind: \"failed\" };\n    }",
+        "replace": "} finally {\n    }"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["an open that rejects is a failed open"]
+  },
+  {
+    "id": "signal-intent-ignored",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "case \"signal\":\n        await this.#signal(intent.signal);",
+        "replace": "case \"signal\":\n        return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a signal Intent flashes its signal on the asking copy"]
+  },
+  {
+    "id": "failed-signal-not-logged",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "if (!result.ok) this.#failed(\"display\");",
+        "replace": "void result;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a signal Intent flashes its signal on the asking copy"]
+  },
+  {
+    "id": "jump-not-logged",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#failed(\"jump\");\n        await this.#signal(\"warning\");",
+        "replace": "await this.#signal(\"warning\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a jump Intent flashes warning and logs jump"]
+  },
+  {
+    "id": "jump-flashes-nothing",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#failed(\"jump\");\n        await this.#signal(\"warning\");",
+        "replace": "this.#failed(\"jump\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a jump Intent flashes warning and logs jump"]
+  },
+  {
+    "id": "send-flashes-nothing",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "case \"send\":\n        await this.#signal(\"warning\");\n        return;",
+        "replace": "case \"send\":\n        return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a send Intent flashes warning until the send queue lands"]
+  },
+  {
+    "id": "failed-read-logs-a-constant-trace",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "trace: result.trace,",
+        "replace": "trace: rejectedRead.trace,"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": [
+      "a failed read logs its Connector, error kind and recorded trace",
+      "a process killed by its backstop timeout logs a noAnswer timeout trace"
+    ]
+  },
+  {
+    "id": "failed-read-logs-a-constant-error-kind",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "errorKind: result.kind,",
+        "replace": "errorKind: \"feed\","
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a failed read logs its Connector, error kind and recorded trace"]
+  },
+  {
+    "id": "read-duration-always-zero",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "this.#settle(result, elapsed(startedAt, this.#ports.now()));",
+        "replace": "this.#settle(result, elapsed(startedAt, startedAt));"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a landed read logs its duration from the injected clock"]
+  },
+  {
+    "id": "rejected-read-traced-as-timeout",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "trace: { kind: \"noAnswer\", why: \"rejected\" },",
+        "replace": "trace: { kind: \"noAnswer\", why: \"timeout\" },"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a rejected Connector call logs a noAnswer rejected trace"]
+  },
+  {
+    "id": "stale-logged-on-every-failure",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "before.kind === \"read\" &&\n      before.freshness === \"fresh\" &&\n      this.#failures >=",
+        "replace": "before.kind === \"read\" &&\n      this.#failures >="
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["the reading's change to stale and back is logged once each"]
+  },
+  {
+    "id": "fresh-logged-on-every-good-read",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "if (before.kind === \"read\" && before.freshness === \"stale\")",
+        "replace": "if (before.kind === \"read\")"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["the reading's change to stale and back is logged once each"]
+  },
+  {
+    "id": "read-log-carries-the-shown-name",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "this.#ports.log({ kind: \"readLanded\", connector: id, took });",
+        "replace": "this.#ports.log({\n        kind: \"readLanded\",\n        connector: id,\n        took,\n        shown: JSON.stringify(result.data),\n      });"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["no log entry carries a person's name or Note link"]
+  },
+  {
+    "id": "late-draw-still-saves",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "if (this.#disposed || form === this.#savedForm) return;",
+        "replace": "if (form === this.#savedForm) return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a draw that settles after disappear saves nothing"]
+  },
+  {
+    "id": "cli-spawned-without-no-env-file",
+    "edits": [
+      {
+        "file": "plugin/connectors/cli-run.ts",
+        "find": "[\"--no-env-file\", \"run\", cliPath, ...args]",
+        "replace": "[\"run\", cliPath, ...args]"
+      }
+    ],
+    "tests": ["tests/no-env-file.test.ts"],
+    "red": ["a planted .env changes nothing the CLI reads"]
+  },
+  {
+    "id": "trace-keyed-by-full-path",
+    "edits": [
+      {
+        "file": "packages/deck-kit/contract/brands.ts",
+        "find": "const base = value.slice(value.lastIndexOf(\"/\") + 1);",
+        "replace": "const base = value;"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "an available record parses to a recorded trace whose key is the run id",
+      "a DOMAIN_DEADLINE read parses to a deadline failure with its recorded trace"
+    ]
+  },
+  {
+    "id": "absent-diagnostics-is-no-answer",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "  const result = fieldOf(parsed, \"result\");\n  const code",
+        "replace": "  if (fieldOf(parsed, \"diagnostics\") === undefined) return noEnvelope;\n  const result = fieldOf(parsed, \"result\");\n  const code"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "an envelope with no diagnostics object parses to unrecorded beforeHandler"
+    ]
+  },
+  {
+    "id": "null-file-counts-as-recorded",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "if (typeof file !== \"string\")\n    return { kind: \"unrecorded\", causeCode: code, why: \"noFile\" };",
+        "replace": "if (typeof file !== \"string\")\n    return { kind: \"unrecorded\", causeCode: code, why: \"unavailable\" };"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": ["available with file null parses to unrecorded noFile"]
+  },
+  {
+    "id": "unavailable-counts-as-no-file",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "if (status !== \"available\")\n    return { kind: \"unrecorded\", causeCode: code, why: \"unavailable\" };",
+        "replace": "if (status !== \"available\")\n    return { kind: \"unrecorded\", causeCode: code, why: \"noFile\" };"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": ["unavailable parses to unrecorded unavailable"]
+  },
+  {
+    "id": "deadline-cause-is-no-answer",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "kind: failureKind(answer.causeCode),\n    trace: answer.trace,",
+        "replace": "kind: failureKind(answer.causeCode),\n    trace:\n      failureKind(answer.causeCode) === \"deadline\"\n        ? { kind: \"noAnswer\", why: \"timeout\" }\n        : answer.trace,"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "a DOMAIN_DEADLINE read parses to a deadline failure with its recorded trace"
+    ]
+  },
+  {
+    "id": "deadline-cause-is-a-feed-failure",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "return code.startsWith(\"DOMAIN_DEADLINE_\") ? \"deadline\" : \"feed\";",
+        "replace": "return \"feed\";"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "a DOMAIN_DEADLINE read parses to a deadline failure with its recorded trace"
+    ]
+  },
+  {
+    "id": "unparseable-output-throws",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "  try {\n    parsed = JSON.parse(stdout);\n  } catch {\n    return noEnvelope;\n  }",
+        "replace": "  parsed = JSON.parse(stdout);"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "output that is not one envelope parses to noAnswer noEnvelope",
+      "output that is not an envelope is a feed failure with a noAnswer noEnvelope trace"
+    ]
+  },
+  {
+    "id": "envelope-with-invalid-cause-answers",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "if (!branded.ok) return noEnvelope;",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": ["output that is not one envelope parses to noAnswer noEnvelope"]
+  },
+  {
+    "id": "success-data-dropped",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "return { ok: true, data: answer.data, trace: answer.trace };",
+        "replace": "return { ok: true, data: undefined, trace: answer.trace };"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": ["a successful read returns its data and recorded trace"]
+  },
+  {
+    "id": "refused-read-counts-as-success",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "if (answer.outcome === \"success\" && answer.commandIdentity === command)",
+        "replace": "if (answer.commandIdentity === command)"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": ["a refused read is a feed failure with its recorded trace"]
+  },
+  {
+    "id": "another-command-counts-as-success",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "if (answer.outcome === \"success\" && answer.commandIdentity === command)",
+        "replace": "if (answer.outcome === \"success\")"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": ["a successful envelope for another command is a feed failure"]
+  },
+  {
+    "id": "killed-process-is-a-feed-failure",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "      return {\n        ok: false,\n        kind: \"unreachable\",\n        trace: { kind: \"noAnswer\", why: \"timeout\" },\n      };",
+        "replace": "      return {\n        ok: false,\n        kind: \"feed\",\n        trace: { kind: \"noAnswer\", why: \"noEnvelope\" },\n      };"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "a process killed by its backstop is an unreachable read with a noAnswer timeout trace"
+    ]
+  },
+  {
+    "id": "oversized-output-is-unreachable",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "    case \"oversized\":\n      return {\n        ok: false,\n        kind: \"feed\",",
+        "replace": "    case \"oversized\":\n      return {\n        ok: false,\n        kind: \"unreachable\","
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "output over the size cap is a feed failure with a noAnswer noEnvelope trace"
+    ]
+  },
+  {
+    "id": "failed-start-is-a-timeout",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "trace: { kind: \"noAnswer\", why: \"rejected\" },\n      };\n    default",
+        "replace": "trace: { kind: \"noAnswer\", why: \"timeout\" },\n      };\n    default"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "a process that fails to start is an unreachable read with a noAnswer rejected trace"
+    ]
+  },
+  {
+    "id": "people-asked-without-deadline",
+    "edits": [
+      {
+        "file": "plugin/connectors/people.ts",
+        "find": "[\"people\", \"--json\", \"--deadline-ms\", deadlineMilliseconds]",
+        "replace": "[\"people\", \"--json\"]"
+      }
+    ],
+    "tests": ["tests/connectors/people.test.ts"],
+    "red": [
+      "the People Connector asks for people with a 4000 millisecond deadline"
+    ]
+  },
+  {
+    "id": "people-state-drops-the-plan",
+    "edits": [
+      {
+        "file": "plugin/connectors/people.ts",
+        "find": "plan: entry.plan ?? \"\",",
+        "replace": "plan: \"\","
+      }
+    ],
+    "tests": ["tests/connectors/people.test.ts"],
+    "red": ["a recorded people envelope becomes the Person key state"]
+  },
+  {
+    "id": "bad-note-link-accepted",
+    "edits": [
+      {
+        "file": "src/people-feed.ts",
+        "find": "return new URL(value).protocol === \"obsidian:\" ? value : undefined;",
+        "replace": "return value;"
+      },
+      {
+        "file": "plugin/connectors/people.ts",
+        "find": "const link = noteLink(entry.noteLink);",
+        "replace": "const link = { ok: true, value: entry.noteLink };"
+      }
+    ],
+    "tests": ["tests/connectors/people.test.ts"],
+    "red": ["a roster entry with a bad Note link makes the read a feed failure"]
+  },
+  {
+    "id": "refused-people-read-loses-its-trace",
+    "edits": [
+      {
+        "file": "plugin/connectors/people.ts",
+        "find": "? { ok: false, kind: \"feed\", trace: read.trace }",
+        "replace": "? { ok: false, kind: \"feed\", trace: { kind: \"noAnswer\", why: \"noEnvelope\" } }"
+      },
+      {
+        "file": "plugin/connectors/people.ts",
+        "find": "if (!read.ok) return read;",
+        "replace": "if (!read.ok) return { ok: false, kind: read.kind, trace: { kind: \"noAnswer\", why: \"noEnvelope\" } };"
+      }
+    ],
+    "tests": ["tests/connectors/people.test.ts"],
+    "red": ["a refused People read fails with the kernel's recorded trace"]
+  },
+  {
+    "id": "people-polled-every-second",
+    "edits": [
+      {
+        "file": "plugin/connectors/people.ts",
+        "find": "const refreshMilliseconds = 60000;",
+        "replace": "const refreshMilliseconds = 1000;"
+      }
+    ],
+    "tests": ["tests/connectors/people.test.ts"],
+    "red": ["the People Connector polls every 60 seconds and only reads"]
+  },
+  {
+    "id": "marker-searched-at-line-start-only",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "const start = line.indexOf(marker);",
+        "replace": "const start = line.startsWith(marker) ? 0 : -1;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": [
+      "a Deck log line round-trips through the SDK prefix",
+      "every kind of Deck log entry round-trips through the SDK prefix"
+    ]
+  },
+  {
+    "id": "unmarked-line-called-invalid",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "if (start < 0) return { ok: false, reason: \"not-deck-log\" };",
+        "replace": "if (start < 0) return { ok: false, reason: \"invalid-deck-log\" };"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": ["a line without the marker is not a Deck log"]
+  },
+  {
+    "id": "broken-payload-throws",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "  try {\n    json = JSON.parse(line.slice(start + marker.length));\n  } catch {\n    return { ok: false, reason: \"invalid-deck-log\" };\n  }",
+        "replace": "  json = JSON.parse(line.slice(start + marker.length));"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": [
+      "a line with the marker and a broken payload is an invalid Deck log"
+    ]
+  },
+  {
+    "id": "unknown-kind-accepted",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "return Object.entries(readers).find(([name]) => name === kind)?.[1](value);",
+        "replace": "return value;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": [
+      "a Deck log with an unknown kind, a bad time or a bad field is invalid"
+    ]
+  },
+  {
+    "id": "bad-time-accepted",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "const at = textOf(fieldOf(json, \"at\"), logTime);",
+        "replace": "const at = fieldOf(json, \"at\");"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": [
+      "a Deck log with an unknown kind, a bad time or a bad field is invalid"
+    ]
+  },
+  {
+    "id": "read-failed-loses-its-duration",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "? { kind: \"readFailed\", connector, took, errorKind, trace }",
+        "replace": "? { kind: \"readFailed\", connector, took: 0, errorKind, trace }"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": ["every kind of Deck log entry round-trips through the SDK prefix"]
+  },
+  {
+    "id": "trace-loses-its-run-id",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "return kind === \"recorded\" && key.ok\n    ? { kind, causeCode: code, diagnostics: key.value }",
+        "replace": "return kind === \"recorded\" && key.ok\n    ? { kind, causeCode: code, diagnostics: code }"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": ["every kind of Deck log entry round-trips through the SDK prefix"]
+  },
+  {
+    "id": "property-unchanged-card-drawn-again",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/screen-engine.ts",
+        "find": "if (!this.#active() || card.image === this.#lastImage) return;",
+        "replace": "if (!this.#active()) return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core-property.test.ts"],
+    "red": ["random sequences of the five calls keep every Deck core invariant"]
+  },
+  {
+    "id": "property-disappeared-copy-keeps-drawing",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "this.#disposed = true;\n    this.#lane.leave(this.#member);",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core-property.test.ts"],
+    "red": ["random sequences of the five calls keep every Deck core invariant"]
+  },
+  {
+    "id": "property-unchanged-view-saved-again",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/key-copy.ts",
+        "find": "if (this.#disposed || form === this.#savedForm) return;",
+        "replace": "if (this.#disposed) return;"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core-property.test.ts"],
+    "red": ["random sequences of the five calls keep every Deck core invariant"]
+  },
+  {
+    "id": "property-stop-leaves-a-timer",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-core.ts",
+        "find": "for (const copy of copies.values()) copy.dispose();\n      copies.clear();\n      for (const lane of lanes.values()) lane.halt();",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core-property.test.ts"],
+    "red": ["random sequences of the five calls keep every Deck core invariant"]
+  },
+  {
+    "id": "property-log-carries-the-shown-name",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "this.#ports.log({ kind: \"readLanded\", connector: id, took });",
+        "replace": "this.#ports.log({\n        kind: \"readLanded\",\n        connector: id,\n        took,\n        shown: JSON.stringify(result.data),\n      });"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core-property.test.ts"],
+    "red": ["random sequences of the five calls keep every Deck core invariant"]
+  },
+  {
+    "id": "hold-opens-the-note",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "  hold: holdToNextPerson,",
+        "replace": "  hold: currentLink,"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["hold moves to the next person and wraps"]
+  },
+  {
+    "id": "press-moves-to-the-next-person",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "  press: currentLink,",
+        "replace": "  press: holdToNextPerson,"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["press opens the shown person"]
+  },
+  {
+    "id": "hold-does-not-wrap",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "state.people[(shownPosition(state, view) + 1) % state.people.length]",
+        "replace": "state.people[shownPosition(state, view) + 1]"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["hold moves to the next person and wraps"]
+  },
+  {
+    "id": "removed-person-shows-nothing",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "Math.max(\n    0,\n    state.people.findIndex((person) => person.firstName === view.name),\n  )",
+        "replace": "state.people.findIndex((person) => person.firstName === view.name)"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a removed person falls back to the first"]
+  },
+  {
+    "id": "saved-name-accepts-any-value",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "return typeof name === \"string\" && name !== \"\" ? name : undefined;",
+        "replace": "return name === undefined ? undefined : String(name);"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a malformed saved view falls back to the first"]
+  },
+  {
+    "id": "any-link-scheme-opens",
+    "edits": [
+      {
+        "file": "packages/deck-kit/contract/brands.ts",
+        "find": "new URL(value).protocol === \"obsidian:\"",
+        "replace": "new URL(value).protocol !== \"\""
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a link that is not obsidian: is refused"]
+  },
+  {
+    "id": "stale-card-never-says-offline",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "reading.freshness === \"stale\"",
+        "replace": "false"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a Stale card says Offline"]
+  },
+  {
+    "id": "card-drops-the-plan-line",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "line(fit(detail, planLimit), 92, 16, \"#cbd2d9\"),",
+        "replace": "\"\","
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["the card shows the first name and the plan on a second line"]
+  },
+  {
+    "id": "card-text-not-shortened",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "return text.length <= limit ? text : `${text.slice(0, limit - 1)}\u2026`;",
+        "replace": "return text;"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a long name and plan are shortened and markup is escaped"]
+  },
+  {
+    "id": "card-text-not-escaped",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "    .replaceAll(\"<\", \"&lt;\")\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a long name and plan are shortened and markup is escaped"]
+  },
+  {
+    "id": "empty-roster-shows-a-blank-name",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "person?.firstName ?? \"No people\"",
+        "replace": "person?.firstName ?? \"\""
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["an empty roster shows No people and does nothing"]
+  },
+  {
+    "id": "unread-card-has-no-reading-line",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "keyCard(\"Person\", \"Reading\", false)",
+        "replace": "keyCard(\"Person\", \"\", false)"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["the unread card says Reading"]
+  },
+  {
+    "id": "named-view-saves-nothing",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "view.kind === \"named\" ? { [savedNameKey]: view.name } : {}",
+        "replace": "{}"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a named view saves its name and the first view saves nothing"]
+  },
+  {
+    "id": "person-key-plug-has-the-wrong-kind",
+    "edits": [
+      {
+        "file": "plugin/plugs.ts",
+        "find": "kind: personKey.kind,",
+        "replace": "kind: \"dial\","
+      }
+    ],
+    "tests": ["tests/manifest-plugs.test.ts"],
+    "red": ["every manifest action has a Plug of the same kind"]
+  },
+  {
+    "id": "person-key-has-no-plug",
+    "edits": [
+      {
+        "file": "plugin/plugs.ts",
+        "find": "    id: personKeyId,\n    kind: personKey.kind,",
+        "replace": "    id: personKeyId.toUpperCase(),\n    kind: personKey.kind,"
+      }
+    ],
+    "tests": ["tests/manifest-plugs.test.ts"],
+    "red": ["every manifest action has a Plug of the same kind"]
+  },
+  {
+    "id": "person-key-manifest-says-encoder",
+    "edits": [
+      {
+        "file": "plugin/com.example.wikideck.sdPlugin/manifest.json",
+        "find": "\"Controllers\": [\"Keypad\"],",
+        "replace": "\"Controllers\": [\"Encoder\"],"
+      }
+    ],
+    "tests": ["tests/manifest-plugs.test.ts"],
+    "red": ["every manifest action has a Plug of the same kind"]
+  },
+  {
+    "id": "typecheck-person-key-without-hold",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "  hold: holdToNextPerson,\n",
+        "replace": ""
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": ["node_modules/.bin/tsc", "--noEmit", "-p", "tsconfig.json"],
+      "output": "hold"
+    }
+  },
+  {
+    "id": "typecheck-must-not-compile-line-made-legal",
+    "edits": [
+      {
+        "file": "tests/types/contract.types.ts",
+        "find": "export const swappedUnit: Milliseconds = someClicks;",
+        "replace": "export const swappedUnit: Milliseconds = took;"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": ["node_modules/.bin/tsc", "--noEmit", "-p", "tsconfig.json"],
+      "output": "Unused '@ts-expect-error' directive"
+    }
+  },
+  {
+    "id": "lint-assertion-in-recipes",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "const savedNameKey = \"currentPerson\";",
+        "replace": "const savedNameKey = \"currentPerson\";\nconst sneaky = nameLimit as number;"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/eslint",
+        "--max-warnings",
+        "0",
+        "plugin/recipes/person-key.ts"
+      ],
+      "output": "consistent-type-assertions"
+    }
+  },
+  {
+    "id": "lint-assertion-in-core",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/measure.ts",
+        "find": "export function elapsed(",
+        "replace": "const sneaky = 1 as number;\nexport function elapsed("
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/eslint",
+        "--max-warnings",
+        "0",
+        "packages/deck-kit/core/measure.ts"
+      ],
+      "output": "consistent-type-assertions"
+    }
+  },
+  {
+    "id": "lint-module-level-let-in-core",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/measure.ts",
+        "find": "export function elapsed(",
+        "replace": "let counter = 0;\nexport function elapsed("
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/eslint",
+        "--max-warnings",
+        "0",
+        "packages/deck-kit/core/measure.ts"
+      ],
+      "output": "no-restricted-syntax"
+    }
+  },
+  {
+    "id": "fallow-sdk-import-in-core",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/measure.ts",
+        "find": "export function elapsed(",
+        "replace": "import { streamDeck } from \"@elgato/streamdeck\";\nexport const sneaky = streamDeck;\nexport function elapsed("
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "sdk-only-in-adapter"
+    }
+  },
+  {
+    "id": "fallow-core-imported-from-a-recipe",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "const savedNameKey = \"currentPerson\";",
+        "replace": "import { elapsed } from \"../../packages/deck-kit/core/measure.ts\";\nexport const sneaky = elapsed;\nconst savedNameKey = \"currentPerson\";"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "dc1:boundary-violation"
+    }
+  },
+  {
+    "id": "fallow-module-mock-in-a-deck-kit-test",
+    "edits": [
+      {
+        "file": "packages/deck-kit/tests/key-engine.test.ts",
+        "find": "import { expect, test } from \"bun:test\";",
+        "replace": "import { expect, mock, test } from \"bun:test\";\nmock.module(\"../index.ts\", () => ({}));"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "no-module-mock-or-fake-timers"
+    }
+  },
+  {
+    "id": "fallow-fake-timers-in-a-deck-kit-test",
+    "edits": [
+      {
+        "file": "packages/deck-kit/tests/key-engine.test.ts",
+        "find": "import { expect, test } from \"bun:test\";",
+        "replace": "import { expect, jest, test } from \"bun:test\";\njest.useFakeTimers();"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "no-module-mock-or-fake-timers"
+    }
+  },
+  {
+    "id": "lint-floating-promise-in-core",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/measure.ts",
+        "find": "export function elapsed(",
+        "replace": "Promise.resolve(1);\nexport function elapsed("
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/eslint",
+        "--max-warnings",
+        "0",
+        "packages/deck-kit/core/measure.ts"
+      ],
+      "output": "no-floating-promises"
+    }
+  },
+  {
+    "id": "lint-ts-ignore-in-core",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/measure.ts",
+        "find": "export function elapsed(",
+        "replace": "// @ts-ignore\nexport const ignored: number = \"x\";\nexport function elapsed("
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/eslint",
+        "--max-warnings",
+        "0",
+        "packages/deck-kit/core/measure.ts"
+      ],
+      "output": "ban-ts-comment"
+    }
+  },
+  {
+    "id": "smoke-bundle-built-for-bun-only",
+    "edits": [
+      {
+        "file": "scripts/build-plugin.ts",
+        "find": "target: \"node\",",
+        "replace": "target: \"bun\","
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": ["bun", "scripts/smoke-node.ts"],
+      "output": "Timed out waiting for the Person key card"
+    }
+  }
+]
