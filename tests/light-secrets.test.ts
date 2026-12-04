@@ -27,118 +27,130 @@ const secretLight = "light.canary_private_bedroom_lamp";
 const skipLoopback = await shouldSkipLoopback();
 const loopbackTest = skipLoopback ? test.skip : test;
 
+async function scanOutputsOfASet(
+  answerToTurnOn: number,
+  expectedCause: string,
+) {
+  const folder = testFolder("light-secrets-");
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const pathname = new URL(request.url).pathname;
+      if (request.method === "GET" && pathname.startsWith("/api/states/")) {
+        return Response.json({
+          entity_id: secretLight,
+          state: "on",
+          attributes: { brightness: 128 },
+        });
+      }
+      return Response.json([], { status: answerToTurnOn });
+    },
+  });
+  const secretAddress = `http://127.0.0.1:${String(server.port)}`;
+  try {
+    const wrapper = join(folder, "with-one-password-token");
+    writeFileSync(wrapper, `#!/bin/sh\nprintf "${secretToken}\\n"\n`);
+    chmodSync(wrapper, 0o700);
+    const settingDir = join(folder, "my-agent-dojo", "streamdeck-playground");
+    mkdirSync(settingDir, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(settingDir, "light-dial.json"),
+      JSON.stringify({
+        homeAssistantUrl: secretAddress,
+        tokenReference: "op://example-vault/example-item/credential",
+        tokenWrapper: wrapper,
+        roomName: "Study",
+        roomLights: [secretLight],
+      }),
+      { mode: 0o600 },
+    );
+
+    const cliOutputs: string[] = [];
+    const runner = lightCliRunner(
+      process.execPath,
+      cli,
+      async (command, args) => {
+        const child = Bun.spawn([command, ...args], {
+          env: {
+            PATH: process.env.PATH ?? "",
+            XDG_CONFIG_HOME: folder,
+            XDG_STATE_HOME: folder,
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+          child.exited,
+        ]);
+        cliOutputs.push(stdout, stderr);
+        if (exitCode !== 0 && stdout.trim() === "") {
+          throw new Error(`exit-${String(exitCode)}`);
+        }
+        return { stdout };
+      },
+    );
+
+    const logs: string[] = [];
+    const saved: string[] = [];
+    const log = (event: DialEngineLog | LightLog): void => {
+      logs.push(JSON.stringify(event));
+    };
+    const engine = new DialEngine(
+      { log, schedule: () => () => {} },
+      lightConnector({
+        read: runner.read,
+        set: runner.set,
+        log,
+      }),
+    );
+    const id = actionId("dial-2");
+    const delta = clicks(1);
+    if (!id.ok || !delta.ok) throw new Error("invalid test brands");
+
+    const copy: DeckActionCopy<LightCard> = {
+      id: id.value,
+      setFeedbackLayout: () => Promise.resolve(),
+      setFeedback: () => Promise.resolve(),
+      saveRemembered: (value) => {
+        saved.push(value);
+        return Promise.resolve();
+      },
+    };
+
+    await engine.appear(copy);
+    await engine.turn(id.value, delta.value);
+    const target = brightnessPercent(55);
+    if (!target.ok) throw new Error("invalid test brightness");
+    await runner.set({
+      roomName: "Study",
+      power: "on",
+      brightness: target.value,
+    });
+    engine.disappear(id.value);
+
+    const combined = [...cliOutputs, ...logs, ...saved].join("\n");
+    expect(combined).not.toContain(secretToken);
+    expect(combined).not.toContain(secretAddress);
+    expect(combined).not.toContain(secretLight);
+    expect(saved).toEqual([]);
+    expect(cliOutputs.join("\n")).toContain(expectedCause);
+  } finally {
+    void server.stop(true);
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 loopbackTest(
   "token, Home Assistant address, and light entity ids never appear in CLI output, plugin logs, or saved settings",
-  async () => {
-    const folder = testFolder("light-secrets-");
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch(request) {
-        const pathname = new URL(request.url).pathname;
-        if (request.method === "GET" && pathname.startsWith("/api/states/")) {
-          return Response.json({
-            entity_id: secretLight,
-            state: "on",
-            attributes: { brightness: 128 },
-          });
-        }
-        return Response.json([]);
-      },
-    });
-    const secretAddress = `http://127.0.0.1:${String(server.port)}`;
-    try {
-      const wrapper = join(folder, "with-one-password-token");
-      writeFileSync(wrapper, `#!/bin/sh\nprintf "${secretToken}\\n"\n`);
-      chmodSync(wrapper, 0o700);
-      const settingDir = join(folder, "my-agent-dojo", "streamdeck-playground");
-      mkdirSync(settingDir, { recursive: true, mode: 0o700 });
-      writeFileSync(
-        join(settingDir, "light-dial.json"),
-        JSON.stringify({
-          homeAssistantUrl: secretAddress,
-          tokenReference: "op://example-vault/example-item/credential",
-          tokenWrapper: wrapper,
-          roomName: "Study",
-          roomLights: [secretLight],
-        }),
-        { mode: 0o600 },
-      );
+  () => scanOutputsOfASet(200, "SUCCESS_COMPLETED"),
+);
 
-      const cliOutputs: string[] = [];
-      const runner = lightCliRunner(
-        process.execPath,
-        cli,
-        async (command, args) => {
-          const child = Bun.spawn([command, ...args], {
-            env: {
-              PATH: process.env.PATH ?? "",
-              XDG_CONFIG_HOME: folder,
-            },
-            stdout: "pipe",
-            stderr: "pipe",
-          });
-          const [stdout, stderr, exitCode] = await Promise.all([
-            new Response(child.stdout).text(),
-            new Response(child.stderr).text(),
-            child.exited,
-          ]);
-          cliOutputs.push(stdout, stderr);
-          if (exitCode !== 0 && stdout.trim() === "") {
-            throw new Error(`exit-${String(exitCode)}`);
-          }
-          return { stdout };
-        },
-      );
-
-      const logs: string[] = [];
-      const saved: string[] = [];
-      const log = (event: DialEngineLog | LightLog): void => {
-        logs.push(JSON.stringify(event));
-      };
-      const engine = new DialEngine(
-        { log, schedule: () => () => {} },
-        lightConnector({
-          read: runner.read,
-          set: runner.set,
-          log,
-        }),
-      );
-      const id = actionId("dial-2");
-      const delta = clicks(1);
-      if (!id.ok || !delta.ok) throw new Error("invalid test brands");
-
-      const copy: DeckActionCopy<LightCard> = {
-        id: id.value,
-        setFeedbackLayout: () => Promise.resolve(),
-        setFeedback: () => Promise.resolve(),
-        saveRemembered: (value) => {
-          saved.push(value);
-          return Promise.resolve();
-        },
-      };
-
-      await engine.appear(copy);
-      await engine.turn(id.value, delta.value);
-      const target = brightnessPercent(55);
-      if (!target.ok) throw new Error("invalid test brightness");
-      await runner.set({
-        roomName: "Study",
-        power: "on",
-        brightness: target.value,
-      });
-      engine.disappear(id.value);
-
-      const combined = [...cliOutputs, ...logs, ...saved].join("\n");
-      expect(combined).not.toContain(secretToken);
-      expect(combined).not.toContain(secretAddress);
-      expect(combined).not.toContain(secretLight);
-      expect(saved).toEqual([]);
-    } finally {
-      void server.stop(true);
-      rmSync(folder, { recursive: true, force: true });
-    }
-  },
+loopbackTest(
+  "token, Home Assistant address, and light entity ids stay out of the output of a set that Home Assistant answers with 500",
+  () => scanOutputsOfASet(500, "DOMAIN_LIGHT_SET_UNCONFIRMED"),
 );
 
 test("the built plugin bundle and manifest hold no secrets, addresses, or real light names", async () => {
