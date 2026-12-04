@@ -445,9 +445,7 @@ test("Turn while restoring leaves state unchanged and does not override the rest
 
   let device: LightState = { roomName: "Study", power: "off" };
   const sent: LightState[] = [];
-  let resolveSend:
-    | ((result: ConnectorResult<LightState>) => void)
-    | undefined;
+  let resolveSend: ((result: ConnectorResult<LightState>) => void) | undefined;
   const engine = new DialEngine(
     { log: () => {}, schedule: () => () => {} },
     lightConnector({

@@ -75,9 +75,7 @@ export function turnLight(
   switch (state.power) {
     case "off": {
       if (delta < 0) return { kind: "unchanged" };
-      const target = clampBrightness(
-        minBrightnessPercent + (delta - 1) * step,
-      );
+      const target = clampBrightness(minBrightnessPercent + (delta - 1) * step);
       return {
         kind: "changed",
         next: {
