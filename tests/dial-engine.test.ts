@@ -316,7 +316,10 @@ test("T2: a throwing card surfaces as a bug instead of logging a display error",
   const a = h.makeCopy("a");
   await h.engine.appear(a.action);
   shouldThrow = true;
-  await expectRejectedMessage(() => h.engine.turn(a.id, mustClicks(1)), "card-bug");
+  await expectRejectedMessage(
+    () => h.engine.turn(a.id, mustClicks(1)),
+    "card-bug",
+  );
   expect(h.logs).toEqual([]);
   h.engine.disappear(a.id);
 });

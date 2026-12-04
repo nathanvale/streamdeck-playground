@@ -2,10 +2,7 @@ import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { changing, commonCauses, station } from "agent-cli-kernel";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { noEffects, noInput, stationWords } from "./command-defaults.ts";
-import {
-  maxBrightnessPercent,
-  minBrightnessPercent,
-} from "./light-brands.ts";
+import { maxBrightnessPercent, minBrightnessPercent } from "./light-brands.ts";
 import { fetchLightToken, loadLightSetting } from "./light-call.ts";
 import { lightCauseTable } from "./light-commands.ts";
 import {

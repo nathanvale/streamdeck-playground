@@ -15,7 +15,12 @@ import type {
 
 export type { DialCopyState };
 
-export type ConnectorErrorKind = "feed" | "setting" | "token" | "unreachable" | "refused";
+export type ConnectorErrorKind =
+  | "feed"
+  | "setting"
+  | "token"
+  | "unreachable"
+  | "refused";
 
 export type ConnectorResult<Value> =
   | { readonly ok: true; readonly data: Value }
@@ -374,7 +379,11 @@ export class DialEngine<State, Card, Data = State> {
   ): Promise<void> {
     while (this.#active(copy)) {
       const current = copy.reading;
-      if (current.kind === "unread" || current.send.kind === "idle" || current.send.kind === "gathering") {
+      if (
+        current.kind === "unread" ||
+        current.send.kind === "idle" ||
+        current.send.kind === "gathering"
+      ) {
         return;
       }
       const result = await send(current.send.inFlight);
