@@ -8,6 +8,7 @@ import {
   testRunFolderVariable,
   testRunProcessVariable,
 } from "../../scripts/test-run.ts";
+import { testFolder } from "./test-folder.ts";
 
 function real(path: string | undefined): string | undefined {
   try {
@@ -49,6 +50,12 @@ function guard(runFolder: string, testRunProcess: number): void {
     stopProcess(0, false, "SIGKILL");
   }, 500).unref();
 }
+
+const stateBase = testFolder("xdg-state-");
+process.env.XDG_STATE_HOME = stateBase;
+process.on("exit", () =>
+  tryIgnore(() => rmSync(stateBase, { recursive: true, force: true })),
+);
 
 const runFolder = real(process.env[testRunFolderVariable]);
 const temp = real(process.env.TMPDIR);

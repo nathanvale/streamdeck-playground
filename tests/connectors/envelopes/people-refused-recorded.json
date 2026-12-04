@@ -1,0 +1,38 @@
+{
+  "contractVersion": "3.0.0",
+  "message": "No roster file exists at the given path.",
+  "availablePaths": [],
+  "result": {
+    "runId": "1ba4d394-6f04-48de-9b56-f193892fa49d",
+    "data": null,
+    "effects": {
+      "completed": [],
+      "remaining": [],
+      "uncertain": [],
+      "inventoryComplete": true
+    },
+    "outcome": "refused",
+    "transactionState": "unchanged",
+    "failureClass": "domain",
+    "exitCode": 3,
+    "retryable": false,
+    "commandIdentity": "streamdeck-playground.people",
+    "causeCode": "DOMAIN_PEOPLE_ROSTER_FILE_MISSING",
+    "effectClass": "inspect",
+    "repairAction": "Give --roster-file a path that exists, or leave it out to read the committed roster.",
+    "next": {
+      "kind": "instruction",
+      "text": "Run people again without --roster-file."
+    }
+  },
+  "diagnostics": {
+    "status": "available",
+    "file": "/fixture-state/my-agent-dojo/streamdeck-playground/diagnostics/1ba4d394-6f04-48de-9b56-f193892fa49d.jsonl",
+    "sinkFailure": null,
+    "droppedRecords": 0,
+    "unflushedRecords": 0,
+    "truncatedRecords": 0,
+    "countsComplete": true,
+    "closed": true
+  }
+}

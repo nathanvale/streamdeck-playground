@@ -13,6 +13,7 @@ function invoke(...argv: string[]) {
   try {
     const ran = Bun.spawnSync([process.execPath, "run", cli, ...argv], {
       cwd: elsewhere,
+      env: { ...process.env },
       stdout: "pipe",
       stderr: "pipe",
       timeout: 20_000,
@@ -166,7 +167,7 @@ test("people refuses a malformed entry and names which one", () => {
   try {
     const ran = invoke("people", "--roster-file", roster.path);
     expect(ran.exitCode).toBe(3);
-    expect(ran.stdout).toBe("");
+    expect(ran.stdout).toMatch(/^Diagnostics: \S+\.jsonl\n$/);
     expect(ran.stderr).toContain("DOMAIN_PEOPLE_ROSTER_MALFORMED");
     expect(ran.stderr).toContain("entry 2");
   } finally {
