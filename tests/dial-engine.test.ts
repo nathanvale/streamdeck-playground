@@ -247,32 +247,39 @@ test("disappear during a failed read skips onReadFailure", async () => {
   expect(a.cards).toEqual([]);
 });
 
-test("layout and render failures after disappear still log display errors", async () => {
-  const layout = deferred<void>();
-  const h1 = fakeHarness();
-  const a1 = h1.makeCopy("a", { setFeedbackLayout: () => layout.promise });
-  const appearing1 = h1.engine.appear(a1.action);
-  h1.engine.disappear(a1.id);
-  layout.reject(new Error("layout-failed"));
-  await appearing1;
-  expect(a1.cards).toEqual([]);
-  expect(h1.logs).toEqual([{ errorKind: "display" }]);
+async function expectDisplayFailureAfterDisappear(
+  stage: "layout" | "render",
+  message: string,
+): Promise<void> {
+  const failure = deferred<void>();
+  const started = deferred<void>();
+  const h = fakeHarness();
+  const a = h.makeCopy(
+    "a",
+    stage === "layout"
+      ? { setFeedbackLayout: () => failure.promise }
+      : {
+          setFeedback: () => {
+            started.resolve();
+            return failure.promise;
+          },
+        },
+  );
+  const appearing = h.engine.appear(a.action);
+  if (stage === "render") await started.promise;
+  h.engine.disappear(a.id);
+  failure.reject(new Error(message));
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(h.logs).toEqual([{ errorKind: "display" }]);
+}
 
-  const render = deferred<void>();
-  const renderStarted = deferred<void>();
-  const h2 = fakeHarness();
-  const a2 = h2.makeCopy("a", {
-    setFeedback: () => {
-      renderStarted.resolve();
-      return render.promise;
-    },
-  });
-  const appearing2 = h2.engine.appear(a2.action);
-  await renderStarted.promise;
-  h2.engine.disappear(a2.id);
-  render.reject(new Error("render-failed"));
-  await appearing2;
-  expect(h2.logs).toEqual([{ errorKind: "display" }]);
+test("layout failure after disappear still logs a display error", async () => {
+  await expectDisplayFailureAfterDisappear("layout", "layout-failed");
+});
+
+test("render failure after disappear still logs a display error", async () => {
+  await expectDisplayFailureAfterDisappear("render", "render-failed");
 });
 
 test("T1: a rejecting fetch is treated as a bug and does not mark the card stale", async () => {
