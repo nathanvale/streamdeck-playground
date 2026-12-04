@@ -384,12 +384,14 @@ export class DialEngine<State, Card, Data = State> {
       if (!result.ok) {
         this.#cancelGatherTimers(copy);
         this.#ports.log({ errorKind: result.kind });
+        copy.landedSends += 1;
         copy.reading = {
           kind: "read",
           real: latest.real,
           send: { kind: "idle" },
         };
         await this.#render(copy);
+        await this.#readBack(copy);
         return;
       }
       const shouldContinue = await this.#handleLandedSend(copy, result.data);

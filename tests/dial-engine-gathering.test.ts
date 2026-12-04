@@ -136,20 +136,18 @@ test("a failed send clears any gathered clicks and restores the last real state"
   h.engine.disappear(a.id);
 });
 
-test("read-back after a landed send corrects drift and a failed send skips read-back", async () => {
+test("read-back after a landed send corrects drift", async () => {
   let reads = 0;
   let nextRead: ConnectorResult<FakeState> = {
     ok: true,
     data: { value: 1, tag: "v1" },
   };
-  let failSend = false;
   const h = fakeHarness({
     fetch: () => {
       reads += 1;
       return Promise.resolve(nextRead);
     },
     send: (target) => {
-      if (failSend) return Promise.resolve({ ok: false, kind: "refused" });
       nextRead = { ok: true, data: { value: 8, tag: "drifted8" } };
       return Promise.resolve({ ok: true, data: target });
     },
@@ -164,12 +162,44 @@ test("read-back after a landed send corrects drift and a failed send skips read-
   await a.waitForCard("drifted8");
   expect(reads).toBe(2);
   expect(a.cards.at(-1)).toEqual({ label: "drifted8", stale: false });
+  h.engine.disappear(a.id);
+});
 
-  failSend = true;
+test("a failed send logs its error kind, drops queued Clicks, and reads back the real state", async () => {
+  let reads = 0;
+  let nextRead: ConnectorResult<FakeState> = {
+    ok: true,
+    data: { value: 1, tag: "v1" },
+  };
+  const sent: FakeState[] = [];
+  const pending = deferred<ConnectorResult<FakeState>>();
+  const h = fakeHarness({
+    fetch: () => {
+      reads += 1;
+      return Promise.resolve(nextRead);
+    },
+    send: (target) => {
+      sent.push(target);
+      return pending.promise;
+    },
+    sendGathering: makeSendGathering(150, 300),
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+  expect(reads).toBe(1);
+
   await h.engine.turn(a.id, mustClicks(2));
   await h.advance(150);
-  await a.waitForCard("drifted8");
+  await h.engine.turn(a.id, mustClicks(3));
+
+  nextRead = { ok: true, data: { value: 3, tag: "applied3" } };
+  pending.resolve({ ok: false, kind: "refused" });
+  await a.waitForCard("applied3");
+  await h.advance(500);
+
   expect(reads).toBe(2);
+  expect(sent).toEqual([{ value: 3, tag: "v3" }]);
   expect(h.logs).toEqual([{ errorKind: "refused" }]);
+  expect(a.cards.at(-1)).toEqual({ label: "applied3", stale: false });
   h.engine.disappear(a.id);
 });
