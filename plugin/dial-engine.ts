@@ -92,6 +92,7 @@ type DialCopy<State, Card> = {
   readonly remembered: string | undefined;
   savedRemembered: string | undefined;
   failures: number;
+  landedSends: number;
   card: string | undefined;
   cancel: (() => void) | undefined;
   fetching: boolean;
@@ -143,6 +144,7 @@ export class DialEngine<State, Card, Data = State> {
       remembered,
       savedRemembered: remembered,
       failures: 0,
+      landedSends: 0,
       card: undefined,
       cancel: undefined,
       fetching: false,
@@ -272,6 +274,7 @@ export class DialEngine<State, Card, Data = State> {
         await this.#render(copy);
         return;
       }
+      copy.landedSends += 1;
       switch (latest.send.kind) {
         case "sending":
           copy.reading = {
@@ -300,6 +303,7 @@ export class DialEngine<State, Card, Data = State> {
   async #refresh(copy: DialCopy<State, Card>): Promise<void> {
     if (!this.#active(copy) || copy.fetching) return;
     copy.fetching = true;
+    const landedSendsBeforeRead = copy.landedSends;
     let result: ConnectorResult<Data>;
     try {
       result = await this.#connector.fetch();
@@ -307,24 +311,8 @@ export class DialEngine<State, Card, Data = State> {
       copy.fetching = false;
     }
     if (!this.#active(copy)) return;
-    if (result.ok) {
-      const current: DialCopyState<State> =
-        copy.reading.kind === "unread"
-          ? { kind: "unread" }
-          : { kind: "read", state: copy.reading.real };
-      const merged = this.#connector.merge(
-        current,
-        result.data,
-        copy.remembered,
-      );
-      const send: SendProgress<State> =
-        copy.reading.kind === "read" ? copy.reading.send : { kind: "idle" };
-      copy.reading = { kind: "read", real: merged, send };
-      copy.failures = 0;
-      this.#connector.onRead?.(result.data);
-    } else {
-      copy.failures += 1;
-      this.#connector.onReadFailure?.(result.kind);
+    if (copy.landedSends === landedSendsBeforeRead) {
+      this.#applyRead(copy, result);
     }
     await this.#render(copy);
     if (this.#active(copy)) {
@@ -333,6 +321,24 @@ export class DialEngine<State, Card, Data = State> {
         refreshMilliseconds,
       );
     }
+  }
+
+  #applyRead(copy: DialCopy<State, Card>, result: ConnectorResult<Data>): void {
+    if (!result.ok) {
+      copy.failures += 1;
+      this.#connector.onReadFailure?.(result.kind);
+      return;
+    }
+    const current: DialCopyState<State> =
+      copy.reading.kind === "unread"
+        ? { kind: "unread" }
+        : { kind: "read", state: copy.reading.real };
+    const merged = this.#connector.merge(current, result.data, copy.remembered);
+    const send: SendProgress<State> =
+      copy.reading.kind === "read" ? copy.reading.send : { kind: "idle" };
+    copy.reading = { kind: "read", real: merged, send };
+    copy.failures = 0;
+    this.#connector.onRead?.(result.data);
   }
 
   #render(copy: DialCopy<State, Card>): Promise<void> {
