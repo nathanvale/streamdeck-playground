@@ -93,7 +93,7 @@ loopbackTest(
         effects: {
           completed: [],
           remaining: [],
-          uncertain: ["light.turn_on"],
+          uncertain: ["light.state"],
           inventoryComplete: true,
         },
       });

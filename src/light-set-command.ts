@@ -3,99 +3,21 @@ import { changing, commonCauses, station } from "agent-cli-kernel";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { noEffects, noInput, stationWords } from "./command-defaults.ts";
 import {
-  brightnessPercent,
   maxBrightnessPercent,
   minBrightnessPercent,
 } from "./light-brands.ts";
-import type { BrightnessPercent } from "./light-brands.ts";
 import { fetchLightToken, loadLightSetting } from "./light-call.ts";
-import {
-  setRoomLightsBrightness,
-  turnRoomLightsOff,
-  turnRoomLightsOn,
-} from "./light-client.ts";
 import { lightCauseTable } from "./light-commands.ts";
+import {
+  lightSetCompletedMessage,
+  lightSetEffect,
+  lightSetEffects,
+  lightSetFacts,
+  lightSetUnconfirmedMessage,
+  parseLightSetRequest,
+  runLightSetRequest,
+} from "./light-set-request.ts";
 import { lightSetStateRoot } from "./light-setting.ts";
-import type { LightDialSetting } from "./light-setting.ts";
-
-type LightSetRequest =
-  | { readonly kind: "brightness"; readonly brightness: BrightnessPercent }
-  | { readonly kind: "power"; readonly power: "on" | "off" };
-
-function parseLightSetRequest(
-  rawBrightness: number | undefined,
-  rawPower: string | undefined,
-): LightSetRequest | undefined {
-  if (rawBrightness !== undefined && rawPower !== undefined) return undefined;
-  if (rawBrightness !== undefined) {
-    const target = brightnessPercent(rawBrightness);
-    return target.ok
-      ? { kind: "brightness", brightness: target.value }
-      : undefined;
-  }
-  if (rawPower === "on" || rawPower === "off") {
-    return { kind: "power", power: rawPower };
-  }
-  return undefined;
-}
-
-function lightSetEffect(
-  request: LightSetRequest,
-): "light.turn_on" | "light.turn_off" {
-  return request.kind === "power" && request.power === "off"
-    ? "light.turn_off"
-    : "light.turn_on";
-}
-
-function runLightSetRequest(
-  setting: LightDialSetting,
-  token: string,
-  request: LightSetRequest,
-) {
-  switch (request.kind) {
-    case "brightness":
-      return setRoomLightsBrightness(setting, token, request.brightness);
-    case "power":
-      return request.power === "off"
-        ? turnRoomLightsOff(setting, token)
-        : turnRoomLightsOn(setting, token);
-    default: {
-      const unexpected: never = request satisfies never;
-      throw new Error(`unexpected-request:${String(unexpected)}`);
-    }
-  }
-}
-
-function lightSetCompletedMessage(request: LightSetRequest): string {
-  switch (request.kind) {
-    case "brightness":
-      return `Set brightness to ${String(request.brightness.value)}%.`;
-    case "power":
-      return request.power === "off"
-        ? "Switched the Room lights off."
-        : "Switched the Room lights on.";
-    default: {
-      const unexpected: never = request satisfies never;
-      throw new Error(`unexpected-request:${String(unexpected)}`);
-    }
-  }
-}
-
-function lightSetUnconfirmedMessage(
-  request: LightSetRequest,
-  how: string,
-): string {
-  switch (request.kind) {
-    case "brightness":
-      return `Sent brightness ${String(request.brightness.value)}% to the Room lights; Home Assistant ${how}, so the outcome is unknown.`;
-    case "power":
-      return `Sent ${request.power} to the Room lights; Home Assistant ${how}, so the outcome is unknown.`;
-    default: {
-      const unexpected: never = request satisfies never;
-      throw new Error(`unexpected-request:${String(unexpected)}`);
-    }
-  }
-}
 
 const lightReadIdentity = "streamdeck-playground.light-read";
 const neverCreatableStateRoot = "/dev/null/streamdeck-playground-light-set";
@@ -163,7 +85,7 @@ export function buildLightSet(
     },
     capabilities: { programs: true },
     effectClass: "external",
-    effects: ["light.turn_on", "light.turn_off"],
+    effects: lightSetEffects,
     ifNoResult: state.addon.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_LIGHT_SET_HELD",
     unresolvedCaseCause: "DOMAIN_LIGHT_SET_UNRESOLVED",
@@ -377,13 +299,7 @@ export function buildLightSet(
         value?: Awaited<ReturnType<typeof runLightSetRequest>>;
       } = {};
       const effectName = lightSetEffect(request);
-      const facts =
-        request.kind === "brightness"
-          ? {
-              roomName: setting.roomName,
-              brightnessPercent: request.brightness.value,
-            }
-          : { roomName: setting.roomName, power: request.power };
+      const facts = lightSetFacts(setting.roomName, request);
       const outcome = await state.addon.transaction(
         context.state,
         {
