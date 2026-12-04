@@ -378,7 +378,10 @@ async function runSpinProperty(seed: number): Promise<{
     turn: (state, delta) => {
       const next = clampLevel(state.value + delta);
       if (next === state.value) return { kind: "unchanged" };
-      return { kind: "changed", next: { value: next, tag: `v${String(next)}` } };
+      return {
+        kind: "changed",
+        next: { value: next, tag: `v${String(next)}` },
+      };
     },
     send: (target) => {
       sentTargets.push(target);
