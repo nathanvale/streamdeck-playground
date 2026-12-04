@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { insideFolder } from "../scripts/test-run.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const repoRoot = realpathSync.native(join(import.meta.dir, ".."));
@@ -39,11 +40,6 @@ function ownValue(value: unknown, key: string): unknown {
   if (typeof value !== "object" || value === null) return undefined;
   const found: unknown = Object.getOwnPropertyDescriptor(value, key)?.value;
   return found;
-}
-
-function insideFolder(path: string, folder: string): boolean {
-  const way = relative(folder, path);
-  return way === "" || (!way.startsWith("..") && !isAbsolute(way));
 }
 
 function manifestProblems(manifestPath: string): ReadonlyArray<string> {
