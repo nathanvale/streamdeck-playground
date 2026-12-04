@@ -5,6 +5,7 @@ import {
   fakeHarness,
   mustActionId,
   mustClicks,
+  mustMilliseconds,
 } from "./support/dial-engine-harness.ts";
 import type { Deferred, FakeState } from "./support/dial-engine-harness.ts";
 
@@ -460,5 +461,39 @@ test("T2: a throwing card surfaces as a bug instead of logging a display error",
   expect(caught).toBeInstanceOf(Error);
   expect(caught instanceof Error ? caught.message : "").toBe("card-bug");
   expect(h.logs).toEqual([]);
+  h.engine.disappear(a.id);
+});
+
+test("gathers fast Clicks into one send after quiet period or interval", async () => {
+  const sent: FakeState[] = [];
+  const h = fakeHarness({
+    send: (target) => {
+      sent.push(target);
+      return Promise.resolve({ ok: true, data: target });
+    },
+    sendGathering: {
+      sendQuietPeriod: mustMilliseconds(150),
+      sendInterval: mustMilliseconds(300),
+    },
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+  await h.engine.turn(a.id, mustClicks(2));
+  await h.advance(50);
+  await h.engine.turn(a.id, mustClicks(3));
+  await h.advance(149);
+  expect(sent).toEqual([]);
+  await h.advance(1);
+  expect(sent).toEqual([{ value: 6, tag: "v6" }]);
+  for (let index = 0; index < 3; index += 1) {
+    await h.engine.turn(a.id, mustClicks(1));
+    await h.advance(index < 2 ? 120 : 59);
+  }
+  expect(sent).toEqual([{ value: 6, tag: "v6" }]);
+  await h.advance(1);
+  expect(sent).toEqual([
+    { value: 6, tag: "v6" },
+    { value: 9, tag: "v9" },
+  ]);
   h.engine.disappear(a.id);
 });

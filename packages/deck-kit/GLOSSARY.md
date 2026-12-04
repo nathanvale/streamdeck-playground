@@ -150,6 +150,16 @@ _Avoid_: registration, binding
 How long a **Connector** keeps reading after its last **Placed copy** leaves the screen, so a swipe back shows a current card.
 _Avoid_: cache, keep-alive
 
+**Send quiet period**:
+How long the **Dial engine** waits after the last **Click** of a **Turn** before sending the gathered target state through a **Connector**.
+See also **Send interval**.
+_Avoid_: debounce, quiet time, settle delay
+
+**Send interval**:
+The longest time the **Dial engine** waits from the first gathered **Click** before sending the gathered target state through a **Connector**, even while **Click** steps keep arriving.
+See also **Send quiet period**.
+_Avoid_: throttle, bucket, cadence, interval (unqualified: also the read refresh interval)
+
 **Surface**:
 Everything the **Deck core** may ask of Stream Deck: draw a card, flash a **Signal**, save a **Copy view**, set **Hints**, jump to a **Page**.
 _Avoid_: UI, SDK wrapper
