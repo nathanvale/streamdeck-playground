@@ -1,8 +1,4 @@
-import {
-  actionId,
-  clicks,
-  milliseconds,
-} from "../../plugin/brands.ts";
+import { actionId, clicks, milliseconds } from "../../plugin/brands.ts";
 import type { ActionId, Clicks, Milliseconds } from "../../plugin/brands.ts";
 import { brightnessPercent } from "../../src/light-brands.ts";
 import type { BrightnessPercent } from "../../src/light-brands.ts";
