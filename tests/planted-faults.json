@@ -1211,7 +1211,7 @@
     "edits": [
       {
         "file": "plugin/recipes/person-key.ts",
-        "find": "return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;",
+        "find": "return text.length <= limit ? text : `${text.slice(0, limit - 1)}\u2026`;",
         "replace": "return text;"
       }
     ],
@@ -1461,6 +1461,138 @@
         "fallow-health-recorded-hits.json"
       ],
       "output": "dc1:boundary-violation"
+    }
+  },
+  {
+    "id": "fallow-core-imported-from-a-test",
+    "edits": [
+      {
+        "file": "tests/no-env-file.test.ts",
+        "find": "import { expect, test } from \"bun:test\";",
+        "replace": "import { expect, test } from \"bun:test\";\nimport { elapsed } from \"../packages/deck-kit/core/measure.ts\";\nexport const sneaky = elapsed;"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "dc1:boundary-violation"
+    }
+  },
+  {
+    "id": "fallow-core-imported-from-a-script",
+    "edits": [
+      {
+        "file": "scripts/check-gated-paths.ts",
+        "find": "import { readChangesets } from \"@changesets/read\";",
+        "replace": "import { readChangesets } from \"@changesets/read\";\nimport { elapsed } from \"../packages/deck-kit/core/measure.ts\";\nexport const sneaky = elapsed;"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "dc1:boundary-violation"
+    }
+  },
+  {
+    "id": "fallow-contract-type-imported-from-a-recipe",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "const savedNameKey = \"currentPerson\";",
+        "replace": "import type { Milliseconds } from \"../../packages/deck-kit/contract/brands.ts\";\nexport type Sneaky = Milliseconds;\nconst savedNameKey = \"currentPerson\";"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "dc1:boundary-violation"
+    }
+  },
+  {
+    "id": "fallow-contract-type-imported-from-a-test-by-path",
+    "edits": [
+      {
+        "file": "tests/no-env-file.test.ts",
+        "find": "import { expect, test } from \"bun:test\";",
+        "replace": "import { expect, test } from \"bun:test\";\nimport type { Milliseconds } from \"../packages/deck-kit/contract/brands.ts\";\nexport type Sneaky = Milliseconds;"
+      }
+    ],
+    "tests": [],
+    "red": [],
+    "command": {
+      "argv": [
+        "node_modules/.bin/fallow",
+        "--format",
+        "json",
+        "--quiet",
+        "--type-aware",
+        "--type-aware-require",
+        "complete",
+        "--fail-on-issues",
+        "--baseline-mode",
+        "identity",
+        "--baseline",
+        "fallow-dead-code-recorded-hits.json",
+        "--dupes-baseline",
+        "fallow-duplicates-recorded-hits.json",
+        "--health-baseline",
+        "fallow-health-recorded-hits.json"
+      ],
+      "output": "no-path-into-deck-kit"
     }
   },
   {

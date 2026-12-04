@@ -26,6 +26,18 @@
       "severity": "error"
     },
     {
+      "id": "no-path-into-deck-kit",
+      "kind": "banned-import",
+      "specifiers": [
+        "../packages/deck-kit",
+        "../../packages/deck-kit",
+        "../../../packages/deck-kit"
+      ],
+      "exclude": ["packages/deck-kit/**"],
+      "message": "Reach deck-kit only through its package index. Repair: import from \"deck-kit\" (or \"deck-kit/testing\" in tests) instead of a relative path into packages/deck-kit.",
+      "severity": "error"
+    },
+    {
       "id": "no-module-mock-or-fake-timers",
       "kind": "banned-call",
       "callees": [

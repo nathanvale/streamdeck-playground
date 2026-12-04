@@ -145,6 +145,14 @@
         "patterns": ["plugin/recipes/**"]
       },
       {
+        "name": "tests",
+        "patterns": ["tests/**"]
+      },
+      {
+        "name": "scripts",
+        "patterns": ["scripts/**"]
+      },
+      {
         "name": "plugin",
         "patterns": ["plugin/**"]
       },
@@ -198,8 +206,38 @@
       },
       {
         "from": "recipes",
-        "allow": ["deck-kit-public"],
+        "allow": ["deck-kit-public"]
+      },
+      {
+        "from": "tests",
+        "allow": [
+          "tests",
+          "scripts",
+          "plugin",
+          "recipes",
+          "entry",
+          "rules",
+          "shared",
+          "subject",
+          "flat",
+          "deck-kit-public",
+          "testing"
+        ],
         "allowTypeOnly": ["contract"]
+      },
+      {
+        "from": "scripts",
+        "allow": [
+          "scripts",
+          "plugin",
+          "recipes",
+          "entry",
+          "rules",
+          "shared",
+          "subject",
+          "flat",
+          "deck-kit-public"
+        ]
       },
       {
         "from": "core",
@@ -229,10 +267,8 @@
     "coverage": {
       "requireAllFiles": true,
       "allowUnmatched": [
-        "tests/**",
         "config/**",
         "eslint.config.mjs",
-        "scripts/**",
         "packages/deck-kit/tests/**"
       ]
     }
