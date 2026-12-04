@@ -2,6 +2,9 @@ env = false
 
 [install]
 auto = "disable"
+# Temporary: fallow 3.52.0 is younger than the template's 3-day minimum
+# release age until 02:21 AEDT on 5 December 2026. Remove after then.
+minimumReleaseAgeExcludes = ["fallow", "fallow-type-aware"]
 
 [test]
 preload = ["./tests/support/test-run-folder.ts"]
