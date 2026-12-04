@@ -3,7 +3,7 @@
 Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md), in the same order. Name every line a finding or clean.
 
 - a Recipe or its table test outside the folders the project's recipes zone names;
-- an import of a `deck-kit` name that `index.ts` does not declare by name;
+- an import of a `deck-kit` name that `index.ts` passes through with `export ... from` instead of defining it;
 - a Slot holding code a situations row already covers, or an inline behaviour now used by a second Recipe;
 - an import of `@elgato/streamdeck`, a runner, a clock or a Connector in a Recipe or Piece;
 - a Recipe that is not one object literal checked with `as const satisfies`, or pieces nested more than one level;
