@@ -67,31 +67,36 @@ async function scanOutputsOfASet(
     );
 
     const cliOutputs: string[] = [];
-    const runner = lightCliRunner(
-      process.execPath,
-      cli,
-      async (command, args) => {
-        const child = Bun.spawn([command, ...args], {
-          env: {
-            PATH: process.env.PATH ?? "",
-            XDG_CONFIG_HOME: folder,
-            XDG_STATE_HOME: folder,
-          },
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        const [stdout, stderr, exitCode] = await Promise.all([
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-          child.exited,
-        ]);
-        cliOutputs.push(stdout, stderr);
-        if (exitCode !== 0 && stdout.trim() === "") {
-          throw new Error(`exit-${String(exitCode)}`);
-        }
-        return { stdout };
-      },
-    );
+    const cliRunsInFlight: Array<Promise<unknown>> = [];
+    const runCli = async (
+      command: string,
+      args: ReadonlyArray<string>,
+    ): Promise<{ stdout: string }> => {
+      const child = Bun.spawn([command, ...args], {
+        env: {
+          PATH: process.env.PATH ?? "",
+          XDG_CONFIG_HOME: folder,
+          XDG_STATE_HOME: folder,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      cliOutputs.push(stdout, stderr);
+      if (exitCode !== 0 && stdout.trim() === "") {
+        throw new Error(`exit-${String(exitCode)}`);
+      }
+      return { stdout };
+    };
+    const runner = lightCliRunner(process.execPath, cli, (command, args) => {
+      const run = runCli(command, args);
+      cliRunsInFlight.push(run);
+      return run;
+    });
 
     const logs: string[] = [];
     const saved: string[] = [];
@@ -122,6 +127,7 @@ async function scanOutputsOfASet(
 
     await engine.appear(copy);
     await engine.turn(id.value, delta.value);
+    await Promise.allSettled(cliRunsInFlight);
     const target = brightnessPercent(55);
     if (!target.ok) throw new Error("invalid test brightness");
     await runner.set({

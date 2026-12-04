@@ -27,6 +27,9 @@
     "packages/deck-kit": {
       "name": "deck-kit",
       "version": "0.0.0",
+      "devDependencies": {
+        "typescript": "npm:@typescript/typescript6@6.0.2",
+      },
       "peerDependencies": {
         "@elgato/streamdeck": "3.0.7",
       },

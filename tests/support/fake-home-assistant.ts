@@ -3,7 +3,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { testFolder } from "./test-folder.ts";
 
-export type FakeLight = {
+type FakeLight = {
   state: "on" | "off";
   brightness: number;
 };

@@ -13,7 +13,7 @@ import type {
 } from "../../plugin/dial-engine.ts";
 
 export type FakeState = { readonly value: number; readonly tag: string };
-export type FakeCard = { readonly label: string; readonly stale: boolean };
+type FakeCard = { readonly label: string; readonly stale: boolean };
 
 export type Deferred<T> = {
   promise: Promise<T>;
