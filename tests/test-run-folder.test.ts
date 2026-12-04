@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import type { ChildProcess } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import {
   stopProcess,
   testRunFolderVariable,
@@ -90,29 +97,55 @@ test("a plain bun test run that calls process exit leaves no xdg-state folder in
   expect(readdirSync(temp)).toEqual(before);
 });
 
+function waitForReady(
+  folder: string,
+  name: string,
+  child: ChildProcess,
+): Promise<void> {
+  const readyPath = join(folder, name);
+  return new Promise<void>((resolveReady, rejectReady) => {
+    const onClose = () => {
+      watcher.close();
+      rejectReady(new Error("The probe exited before signalling readiness."));
+    };
+    const finish = () => {
+      child.off("close", onClose);
+      watcher.close();
+      resolveReady();
+    };
+    const watcher = watch(folder, () => {
+      if (existsSync(readyPath)) finish();
+    });
+    child.once("close", onClose);
+    if (existsSync(readyPath)) finish();
+  });
+}
+
 test("a plain bun test run stopped by SIGTERM leaves no xdg-state folder in the temp folder", async () => {
   const temp = testFolder("test-run-folder-");
+  const readyName = "probe-ready";
   const probe = probeIn(
     temp,
-    'import { test } from "bun:test";\ntest("probe", async () => {\n  console.log("probe-ready");\n  await new Promise(() => {});\n}, 600000);\n',
+    [
+      'import { test } from "bun:test";',
+      'import { writeFileSync } from "node:fs";',
+      'import { join } from "node:path";',
+      'test("probe", async () => {',
+      `  writeFileSync(join(import.meta.dir, ${JSON.stringify(readyName)}), "");`,
+      "  await new Promise(() => {});",
+      "}, 600000);",
+      "",
+    ].join("\n"),
   );
   const before = readdirSync(temp);
   const child = spawn(process.execPath, ["test", probe], {
     cwd: root,
     detached: true,
     env: childEnvironment(temp),
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "ignore", "ignore"],
   });
   const closed = new Promise<void>((done) => child.once("close", () => done()));
-  const ready = new Promise<void>((found) => {
-    let seen = "";
-    const look = (chunk: Buffer) => {
-      seen += chunk.toString();
-      if (seen.includes("probe-ready")) found();
-    };
-    child.stdout.on("data", look);
-    child.stderr.on("data", look);
-  });
+  const ready = waitForReady(dirname(probe), readyName, child);
 
   try {
     await ready;
