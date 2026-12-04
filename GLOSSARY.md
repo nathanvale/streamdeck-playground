@@ -71,6 +71,16 @@ A **Deck action** on a **Dial** that steps through the **People roster**, one **
 A kind of **Deck action**.
 _Avoid_: people knob, contacts dial, person picker
 
+**Dial engine**:
+The module that runs every **Dial** copy's lifecycle, refresh schedule, **Stale card** tracking, render queue, and saved setting, delegating action-specific behaviour to a **Connector**.
+See also **Connector**.
+_Avoid_: dial manager, dial controller, dial runtime
+
+**Connector**:
+An adapter plugged into the **Dial engine** that defines one **Dial** action's state, **Feed** read, **Turn**, **Dial press**, **Strip tap**, card, and remembered value.
+See also **Dial engine**.
+_Avoid_: driver, plugin (refers to Wiki Deck itself), provider, handler
+
 ## What they show
 
 **Waiting decision**:

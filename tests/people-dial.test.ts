@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { PeopleDial } from "../plugin/people-dial.ts";
+import { DialEngine } from "../plugin/dial-engine.ts";
+import { peopleConnector } from "../plugin/people-connector.ts";
 import type { PersonCard } from "../plugin/person-card.ts";
 import type { PeopleFeed } from "../src/people-feed.ts";
 
@@ -24,25 +25,33 @@ function harness() {
   const logs: string[] = [];
   const scheduled = new Set<() => Promise<void>>();
   const delays: number[] = [];
-  const dial = new PeopleDial({
-    feed: () =>
-      failure
-        ? Promise.reject(new Error("Ada private output"))
-        : Promise.resolve(feed),
-    open: (link) => {
-      if (openingFailure) return Promise.reject(new Error("Bea secret link"));
-      links.push(link);
-      return Promise.resolve();
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: (callback, milliseconds) => {
+        scheduled.add(callback);
+        delays.push(milliseconds);
+        return () => {
+          scheduled.delete(callback);
+        };
+      },
     },
-    log: (event) => logs.push(JSON.stringify(event)),
-    schedule: (callback, milliseconds) => {
-      scheduled.add(callback);
-      delays.push(milliseconds);
-      return () => {
-        scheduled.delete(callback);
-      };
-    },
-  });
+    peopleConnector({
+      feed: () =>
+        failure
+          ? Promise.reject(new Error("Ada private output"))
+          : Promise.resolve(feed),
+      open: (link) => {
+        if (openingFailure) return Promise.reject(new Error("Bea secret link"));
+        links.push(link);
+        return Promise.resolve();
+      },
+      log,
+    }),
+  );
   function copy(id: string) {
     const cards: PersonCard[] = [];
     const layouts: string[] = [];
@@ -60,7 +69,7 @@ function harness() {
         cards.push(card);
         return Promise.resolve();
       },
-      saveCurrentPerson: (name: string) => {
+      saveRemembered: (name: string) => {
         saved.push(name);
         return Promise.resolve();
       },
@@ -230,14 +239,19 @@ test("disappear during a pending Feed prevents a late card or another timer", as
   const pending = new Promise<PeopleFeed>((resolve) => {
     release = resolve;
   });
-  const dial = new PeopleDial({
-    feed: () => pending,
-    open: async () => {},
-    log: () => {},
-    schedule: () => {
-      throw new Error("disappeared copy scheduled a timer");
+  const dial = new DialEngine(
+    {
+      log: () => {},
+      schedule: () => {
+        throw new Error("disappeared copy scheduled a timer");
+      },
     },
-  });
+    peopleConnector({
+      feed: () => pending,
+      open: async () => {},
+      log: () => {},
+    }),
+  );
   const appearing = dial.appear(a);
   dial.disappear("a");
   release(roster);
@@ -251,9 +265,9 @@ test("a failed settings write is retried on refresh even when the card is unchan
   let rejectSave = true;
   const placed = {
     ...a,
-    saveCurrentPerson: (name: string) => {
+    saveRemembered: (name: string) => {
       if (rejectSave) return Promise.reject(new Error("settings unavailable"));
-      return a.saveCurrentPerson(name);
+      return a.saveRemembered(name);
     },
   };
   await h.dial.appear(placed, "Ada");
@@ -263,4 +277,167 @@ test("a failed settings write is retried on refresh even when the card is unchan
   expect(a.saved.at(-1)).toBe("Bea");
   expect(a.cards.at(-1)?.name).toBe("Bea");
   h.dial.disappear("a");
+});
+
+test("Turn during a held read is preserved when the read completes", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let call = 0;
+  let release: (feed: PeopleFeed) => void = () => {};
+  const logs: string[] = [];
+  const scheduled = new Set<() => Promise<void>>();
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: (callback) => {
+        scheduled.add(callback);
+        return () => {
+          scheduled.delete(callback);
+        };
+      },
+    },
+    peopleConnector({
+      feed: () => {
+        call += 1;
+        if (call === 1) return Promise.resolve(roster);
+        return new Promise<PeopleFeed>((resolve) => {
+          release = resolve;
+        });
+      },
+      open: async () => {},
+      log,
+    }),
+  );
+  await dial.appear(a, "Ada");
+  const [refresh] = [...scheduled];
+  scheduled.clear();
+  const refreshing = refresh?.();
+  await dial.turn("a", 1);
+  release(roster);
+  await refreshing;
+  expect(a.cards.map((card) => card.name)).toEqual(["Ada", "Bea"]);
+  expect(a.saved).toEqual(["Bea"]);
+  expect(logs).toEqual(['{"count":3}', '{"count":3}']);
+  dial.disappear("a");
+});
+
+test("disappear during a successful read logs nothing", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let release: (feed: PeopleFeed) => void = () => {};
+  let feedStarted: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    feedStarted = resolve;
+  });
+  const logs: string[] = [];
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: () => () => {},
+    },
+    peopleConnector({
+      feed: () => {
+        feedStarted();
+        return new Promise<PeopleFeed>((resolve) => {
+          release = resolve;
+        });
+      },
+      open: async () => {},
+      log,
+    }),
+  );
+  const appearing = dial.appear(a);
+  await started;
+  dial.disappear("a");
+  release(roster);
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(logs).toEqual([]);
+});
+
+test("disappear during a failed read logs nothing", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let fail: (error: Error) => void = () => {};
+  let feedStarted: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    feedStarted = resolve;
+  });
+  const logs: string[] = [];
+  const log = (event: object) => {
+    logs.push(JSON.stringify(event));
+  };
+  const dial = new DialEngine(
+    {
+      log,
+      schedule: () => () => {},
+    },
+    peopleConnector({
+      feed: () => {
+        feedStarted();
+        return new Promise<PeopleFeed>((_, reject) => {
+          fail = reject;
+        });
+      },
+      open: async () => {},
+      log,
+    }),
+  );
+  const appearing = dial.appear(a);
+  await started;
+  dial.disappear("a");
+  fail(new Error("feed unavailable"));
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(logs).toEqual([]);
+});
+
+test("layout failure after disappear still logs a display error", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let failLayout: (error: Error) => void = () => {};
+  const placed = {
+    ...a,
+    setFeedbackLayout: () =>
+      new Promise<void>((_, reject) => {
+        failLayout = reject;
+      }),
+  };
+  const appearing = h.dial.appear(placed);
+  h.dial.disappear("a");
+  failLayout(new Error("layout failed"));
+  await appearing;
+  expect(a.cards).toEqual([]);
+  expect(h.logs).toEqual(['{"errorKind":"display"}']);
+});
+
+test("render failure after disappear still logs a display error", async () => {
+  const h = harness();
+  const a = h.copy("a");
+  let failRender: (error: Error) => void = () => {};
+  let renderStarted: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    renderStarted = resolve;
+  });
+  const placed = {
+    ...a,
+    setFeedback: () => {
+      renderStarted();
+      return new Promise<void>((_, reject) => {
+        failRender = reject;
+      });
+    },
+  };
+  const appearing = h.dial.appear(placed);
+  await started;
+  h.dial.disappear("a");
+  failRender(new Error("render failed"));
+  await appearing;
+  expect(h.logs).toEqual(['{"count":3}', '{"errorKind":"display"}']);
 });

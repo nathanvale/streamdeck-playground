@@ -6,14 +6,17 @@ import type {
   WillAppearEvent,
   WillDisappearEvent,
 } from "@elgato/streamdeck";
-import type { PeopleDial } from "./people-dial.ts";
+import type { PeopleFeed } from "../src/people-feed.ts";
+import type { DialEngine } from "./dial-engine.ts";
+import type { PeopleState } from "./people-connector.ts";
+import type { PersonCard } from "./person-card.ts";
 
 type PeopleSettings = { currentPerson?: string };
 
 @action({ UUID: "com.example.wikideck.people" })
 export class PeopleAction extends SingletonAction<PeopleSettings> {
-  readonly #dial: PeopleDial;
-  constructor(dial: PeopleDial) {
+  readonly #dial: DialEngine<PeopleState, PersonCard, PeopleFeed>;
+  constructor(dial: DialEngine<PeopleState, PersonCard, PeopleFeed>) {
     super();
     this.#dial = dial;
   }
@@ -28,7 +31,7 @@ export class PeopleAction extends SingletonAction<PeopleSettings> {
         id: placed.id,
         setFeedbackLayout: (layout) => placed.setFeedbackLayout(layout),
         setFeedback: (card) => placed.setFeedback(card),
-        saveCurrentPerson: (currentPerson) =>
+        saveRemembered: (currentPerson) =>
           placed.setSettings({ ...event.payload.settings, currentPerson }),
       },
       event.payload.settings.currentPerson,
