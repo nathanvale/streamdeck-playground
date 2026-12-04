@@ -162,7 +162,7 @@ export function causeCode(
     : { ok: false, reason: "invalid-cause-code" };
 }
 
-// Interface: Parses the kernel envelope's `diagnostics.file` path: the key is its basename less `.jsonl`, the run id.
+// Interface: Parses a diagnostics file path: the key is its basename less `.jsonl`, the run id.
 export function diagnosticsKey(
   value: string,
 ): BrandResult<DiagnosticsKey, "invalid-diagnostics-key"> {

@@ -13,11 +13,7 @@ export type ConnectorErrorKind =
   | "deadline"
   | "refused";
 
-// Interface: What the outside thing reported about one failed call. For a kernel CLI:
-// Interface: `recorded` when the envelope's `diagnostics.status` is "available" with a
-// Interface: file; `unrecorded` when it answered with a cause code but no record file
-// Interface: (no `diagnostics` key: refused before the handler ran; "available" with
-// Interface: `file: null`; or "unavailable"); `noAnswer` when no envelope came back.
+// Interface: What the outside thing reported about one failed call: a record to follow, a cause with no record, or no answer at all.
 export type CallTrace =
   | {
       readonly kind: "recorded";

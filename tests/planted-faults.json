@@ -1801,5 +1801,17 @@
     "red": [
       "smoke:node stopped by SIGTERM stops the plugin process group and removes its temp folder"
     ]
+  },
+  {
+    "id": "contract-comment-names-a-kernel",
+    "edits": [
+      {
+        "file": "packages/deck-kit/contract/connector.ts",
+        "find": "// Interface: What the outside thing reported about one failed call: a record",
+        "replace": "// Interface: What the outside thing reported about one failed call. For a kernel CLI: a record"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/no-kernel-in-comments.test.ts"],
+    "red": ["no comment in deck-kit names a kernel"]
   }
 ]
