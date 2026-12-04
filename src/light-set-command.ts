@@ -37,16 +37,16 @@ type PreparedLightSet =
     };
 
 async function prepareLightSet(
-  input: {
-    readonly "--brightness": number | undefined;
-    readonly "--power": string | undefined;
+  options: {
+    readonly brightness: number | undefined;
+    readonly power: string | undefined;
   },
   environment: Readonly<Record<string, string | undefined>>,
   programs: ProgramsCapability,
   parsePath: (value: string) => ParsedPath,
   hasStateHome: boolean,
 ): Promise<PreparedLightSet> {
-  const request = parseLightSetRequest(input["--brightness"], input["--power"]);
+  const request = parseLightSetRequest(options.brightness, options.power);
   if (request === undefined) {
     return {
       ok: false,
@@ -321,7 +321,10 @@ export function buildLightSet(
     ],
     run: async (input, context) => {
       const prepared = await prepareLightSet(
-        input,
+        {
+          brightness: input["--brightness"],
+          power: input["--power"],
+        },
         environment,
         context.programs,
         parsePath,
