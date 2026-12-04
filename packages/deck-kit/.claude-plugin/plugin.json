@@ -1,0 +1,11 @@
+{
+  "name": "deck-kit",
+  "description": "Composable Stream Deck controls and the deck-design skill.",
+  "license": "MIT",
+  "author": {
+    "name": "Nathan Vale",
+    "url": "https://github.com/nathanvale"
+  },
+  "repository": "https://github.com/nathanvale/streamdeck-playground",
+  "skills": ["./skills/deck-design"]
+}
