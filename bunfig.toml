@@ -2,6 +2,8 @@ env = false
 
 [install]
 auto = "disable"
+linker = "isolated"
+minimumReleaseAge = "3d"
 # Temporary, once only: fallow 3.52.0 and its platform binaries are younger
 # than the template's 3-day minimum release age until 02:21 AEDT on
 # 5 December 2026. Remove this whole exclusion after then.
@@ -20,3 +22,8 @@ minimumReleaseAgeExcludes = [
 
 [test]
 preload = ["./tests/support/test-run-folder.ts"]
+onlyFailures = true
+coverage = true
+coverageReporter = ["lcov"]
+coverageDir = ".coverage"
+coveragePathIgnorePatterns = ["tests/**"]
