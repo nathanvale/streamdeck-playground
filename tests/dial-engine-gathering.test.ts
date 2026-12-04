@@ -127,8 +127,7 @@ test("a failed send clears any gathered clicks and restores the last real state"
   await h.engine.turn(a.id, mustClicks(3));
 
   pending.resolve({ ok: false, kind: "unreachable" });
-  await Promise.resolve();
-  await Promise.resolve();
+  await a.waitForCard("v1");
   await h.advance(500);
 
   expect(sent).toEqual([{ value: 3, tag: "v3" }]);

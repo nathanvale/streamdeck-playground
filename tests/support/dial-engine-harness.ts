@@ -232,7 +232,6 @@ export function fakeHarness(options?: {
     delays,
     pressed,
     tapped,
-    now: () => clock,
     advance,
     setRead: (fn: () => Promise<ConnectorResult<FakeState>>) => {
       nextRead = fn;

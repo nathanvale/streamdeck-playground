@@ -25,7 +25,7 @@ export type CopyReading<State> =
       readonly send: SendProgress<State>;
     };
 
-export type EnqueueEffect<State> =
+type EnqueueEffect<State> =
   | { readonly kind: "start-send"; readonly send: SendProgress<State> }
   | {
       readonly kind: "arm-gather";
