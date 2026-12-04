@@ -166,7 +166,13 @@ _Avoid_: feedback (the SDK's word), face, tile
 
 **Stale card**:
 A **Key card** or **Strip card** still showing the last good values after its **Connector** failed to read twice in a row, marked as offline.
+See also **Offline card**.
 _Avoid_: error state, broken, cached view
+
+**Offline card**:
+A **Key card** or **Strip card** shown when a **Connector** has failed to read twice in a row and has never read successfully, so there are no values to show.
+See also **Stale card**.
+_Avoid_: error card, empty card
 
 **Signal**:
 A brief tick or warning mark the Stream Deck app flashes on a **Placed copy**: tick after a change landed, warning after one failed.

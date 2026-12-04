@@ -128,6 +128,14 @@ test("a Stale card says Offline", () => {
   expect(stale).toEqual([...fresh, "Offline"]);
 });
 
+test("a reading that has never succeeded draws an Offline card with no person", () => {
+  const texts = textsOf(personKey.card({ kind: "failing" }, first));
+
+  expect(texts).toEqual(["Person", "Offline"]);
+  for (const person of state.people)
+    expect(texts).not.toContain(person.firstName);
+});
+
 test("the card shows the first name and the plan on a second line", () => {
   expect(textsOf(personKey.card(reading(state), named("Dara")))).toEqual([
     "Dara",

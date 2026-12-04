@@ -62,7 +62,9 @@ function card(reading: SharedReading<Roster>, view: Step): KeyCard {
   const label =
     reading.kind === "unread"
       ? "Reading"
-      : `${reading.state.name} ${String(view.step)}${reading.freshness === "stale" ? " Offline" : ""}`;
+      : reading.kind === "failing"
+        ? "Offline"
+        : `${reading.state.name} ${String(view.step)}${reading.freshness === "stale" ? " Offline" : ""}`;
   return { image: valueOrThrow(svgMarkup(`<svg>${label}</svg>`)) };
 }
 

@@ -62,7 +62,7 @@ export class KeyCopy<Shared, View> implements MountedCopy {
   }
 
   async input(input: DeckInput): Promise<void> {
-    if (this.#lane.reading.kind === "unread") return;
+    if (this.#lane.reading.kind !== "read") return;
     if (input.kind === "keyDown") {
       this.#engine.down(this.#env.ports.now());
       return;
@@ -75,7 +75,7 @@ export class KeyCopy<Shared, View> implements MountedCopy {
 
   #gesture(release: "press" | "hold"): Intent<Shared, View> {
     const reading = this.#lane.reading;
-    if (reading.kind === "unread") return { kind: "none" };
+    if (reading.kind !== "read") return { kind: "none" };
     const gesture: Gesture<Shared, View> =
       release === "press" ? this.#recipe.press : this.#recipe.hold;
     return gesture(reading.state, this.#view);

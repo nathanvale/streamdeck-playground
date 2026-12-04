@@ -12,8 +12,12 @@ import type {
 
 export type CardFreshness = "fresh" | "stale";
 
+// Interface: unread: no read has finished yet. failing: no read has ever succeeded, and
+// Interface: the last two failed in a row; drawn as an Offline card with no values.
+// Interface: read: the last good values, fresh or stale after two failed reads.
 export type SharedReading<Shared> =
   | { readonly kind: "unread" }
+  | { readonly kind: "failing" }
   | {
       readonly kind: "read";
       readonly state: Shared;

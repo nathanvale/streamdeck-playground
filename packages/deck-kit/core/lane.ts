@@ -125,7 +125,10 @@ export class Lane<Shared> implements LaneBase {
       this.#failures = 0;
       this.reading = { kind: "read", state: result.data, freshness: "fresh" };
       this.#ports.log({ kind: "readLanded", connector: id, took });
-      if (before.kind === "read" && before.freshness === "stale")
+      if (
+        before.kind === "failing" ||
+        (before.kind === "read" && before.freshness === "stale")
+      )
         this.#ports.log({ kind: "wentFresh", connector: id });
       return;
     }
@@ -137,12 +140,12 @@ export class Lane<Shared> implements LaneBase {
       errorKind: result.kind,
       trace: result.trace,
     });
-    if (
-      before.kind === "read" &&
-      before.freshness === "fresh" &&
-      this.#failures >= this.#timing.staleAfterFailures
-    ) {
+    if (this.#failures < this.#timing.staleAfterFailures) return;
+    if (before.kind === "read" && before.freshness === "fresh") {
       this.reading = { ...before, freshness: "stale" };
+      this.#ports.log({ kind: "wentStale", connector: id });
+    } else if (before.kind === "unread") {
+      this.reading = { kind: "failing" };
       this.#ports.log({ kind: "wentStale", connector: id });
     }
   }

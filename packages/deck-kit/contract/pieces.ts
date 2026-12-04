@@ -9,15 +9,23 @@ import type {
   ViewSlot,
 } from "./recipes.ts";
 
+export type StaleCards<Shared, View, Card> = {
+  readonly fresh: (state: Shared, view: View) => Card;
+  readonly unread: Card;
+  readonly offline: Card;
+  readonly markStale: (card: Card) => Card;
+};
+
 export function withStale<Shared, View, Card>(
-  fresh: (state: Shared, view: View) => Card,
-  unread: Card,
-  markStale: (card: Card) => Card,
+  cards: StaleCards<Shared, View, Card>,
 ): Look<Shared, View, Card> {
+  const { fresh, unread, offline, markStale } = cards;
   return (reading, view) => {
     switch (reading.kind) {
       case "unread":
         return unread;
+      case "failing":
+        return offline;
       case "read": {
         const card = fresh(reading.state, view);
         return reading.freshness === "stale" ? markStale(card) : card;

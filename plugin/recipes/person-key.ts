@@ -101,6 +101,7 @@ function personKeyCard(
   view: PersonView,
 ): KeyCard {
   if (reading.kind === "unread") return keyCard("Person", "Reading", false);
+  if (reading.kind === "failing") return keyCard("Person", "Offline", false);
   const person = reading.state.people[shownPosition(reading.state, view)];
   return keyCard(
     person?.firstName ?? "No people",

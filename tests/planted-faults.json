@@ -1813,5 +1813,33 @@
     ],
     "tests": ["packages/deck-kit/tests/no-kernel-in-comments.test.ts"],
     "red": ["no comment in deck-kit names a kernel"]
+  },
+  {
+    "id": "failing-transition-dropped",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "    } else if (before.kind === \"unread\") {\n      this.reading = { kind: \"failing\" };\n      this.#ports.log({ kind: \"wentStale\", connector: id });\n    }",
+        "replace": "    }"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": [
+      "two failed reads before any good read show the Offline card and a good read clears it"
+    ]
+  },
+  {
+    "id": "failing-reading-draws-the-reading-card",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "  if (reading.kind === \"failing\") return keyCard(\"Person\", \"Offline\", false);\n",
+        "replace": "  if (reading.kind === \"failing\") return keyCard(\"Person\", \"Reading\", false);\n"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": [
+      "a reading that has never succeeded draws an Offline card with no person"
+    ]
   }
 ]

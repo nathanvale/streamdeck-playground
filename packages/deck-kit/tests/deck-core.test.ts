@@ -394,6 +394,25 @@ test("two failed reads make a Stale card and a good read clears it", async () =>
   expect(labels(rigged).at(-1)).not.toContain("Offline");
 });
 
+test("two failed reads before any good read show the Offline card and a good read clears it", async () => {
+  const rigged = rig();
+  await rigged.placed(copy, { ok: false, kind: "feed", trace: timedOut });
+  expect(labels(rigged).at(-1)).toContain("Reading");
+
+  await laterFailure(rigged);
+  expect(labels(rigged).at(-1)).toContain("Offline");
+  expect(labels(rigged).at(-1)).not.toContain("Reading");
+  expect(ofKind(rigged, "wentStale")).toHaveLength(1);
+
+  await laterFailure(rigged);
+  expect(ofKind(rigged, "wentStale")).toHaveLength(1);
+
+  await laterRead(rigged, ada);
+  expect(labels(rigged).at(-1)).toContain("Ada 0");
+  expect(labels(rigged).at(-1)).not.toContain("Offline");
+  expect(ofKind(rigged, "wentFresh")).toHaveLength(1);
+});
+
 test("a saved view comes back through a new deckCore", async () => {
   const first = rig();
   await first.placed(copy);
