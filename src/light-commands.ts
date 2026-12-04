@@ -52,7 +52,7 @@ export function buildLightRead(
         guidance: {
           next: {
             kind: "instruction",
-            text: "Compare the level with the brightness that was set.",
+            text: "If the level is not the one wanted, run light set with the brightness wanted.",
           },
         },
         independentObservable: "streamdeck-playground.light-read:printed",

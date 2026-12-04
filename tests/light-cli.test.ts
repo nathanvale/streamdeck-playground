@@ -93,6 +93,50 @@ loopbackTest(
 );
 
 loopbackTest(
+  "a plain light read gives guidance that does not assume a set happened",
+  async () => {
+    const folder = testFolder("light-read-guidance-");
+    const ha = startFakeHomeAssistant({
+      "light.example_lamp": { state: "on", brightness: 128 },
+    });
+    try {
+      writeLightSetting(folder, {
+        homeAssistantUrl: ha.url,
+        tokenReference: "op://example-vault/example-item/credential",
+        tokenWrapper: makeFakeWrapper(
+          folder,
+          'printf "fake-token-guidance\\n"',
+        ),
+        roomName: "Study",
+        roomLights: ["light.example_lamp"],
+      });
+      const read = await invokeLight(
+        { XDG_CONFIG_HOME: folder },
+        "light",
+        "read",
+        "--json",
+      );
+      expect(read.exitCode).toBe(0);
+      const parsed: unknown = JSON.parse(read.stdout);
+      const result =
+        typeof parsed === "object" && parsed !== null
+          ? Reflect.get(parsed, "result")
+          : undefined;
+      expect(result).toMatchObject({
+        next: {
+          kind: "instruction",
+          text: "If the level is not the one wanted, run light set with the brightness wanted.",
+        },
+      });
+      expect(read.stdout).not.toContain("that was set");
+    } finally {
+      ha.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);
+
+loopbackTest(
   "light set steps up and down by calling light.turn_on for every configured light and prints the new state",
   async () => {
     const folder = testFolder("light-set-");
