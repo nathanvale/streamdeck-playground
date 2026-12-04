@@ -77,7 +77,7 @@ test.each([
       },
     },
   }),
-])("a malformed Feed returns a typed feed failure value", async (stdout) => {
+])("a malformed Feed is a failure", async (stdout) => {
   const runner = peopleFeedRunner(
     "/example/bin/bun",
     "/example/src/cli.ts",

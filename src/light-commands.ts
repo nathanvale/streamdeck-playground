@@ -70,11 +70,24 @@ async function prepareLightCall(
   }
   const parsed = parseLightDialSetting(await file.text());
   if (!parsed.ok) {
-    return {
-      ok: false,
-      causeCode: "DOMAIN_LIGHT_SETTING_INVALID",
-      message: parsed.reason,
-    };
+    switch (parsed.kind) {
+      case "token":
+        return {
+          ok: false,
+          causeCode: "DOMAIN_LIGHT_TOKEN_UNAVAILABLE",
+          message: parsed.reason,
+        };
+      case "setting":
+        return {
+          ok: false,
+          causeCode: "DOMAIN_LIGHT_SETTING_INVALID",
+          message: parsed.reason,
+        };
+      default: {
+        const unexpected: never = parsed.kind satisfies never;
+        throw new Error(`unexpected-setting-failure:${String(unexpected)}`);
+      }
+    }
   }
   const tokenResult = await fetchHomeAssistantToken(
     programs,

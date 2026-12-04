@@ -13,7 +13,11 @@ export type LightDialSetting = {
 
 type LightSettingParseResult =
   | { readonly ok: true; readonly setting: LightDialSetting }
-  | { readonly ok: false; readonly reason: string };
+  | {
+      readonly ok: false;
+      readonly kind: "setting" | "token";
+      readonly reason: string;
+    };
 
 export function lightSettingPath(
   environment: Readonly<Record<string, string | undefined>>,
@@ -55,7 +59,6 @@ function parseTokenReference(source: object): string | undefined {
   if (!raw.startsWith("op://") || raw.length <= "op://".length) {
     return undefined;
   }
-  if (/\s/.test(raw)) return undefined;
   return raw;
 }
 
@@ -91,12 +94,14 @@ export function parseLightDialSetting(text: string): LightSettingParseResult {
   } catch {
     return {
       ok: false,
+      kind: "setting",
       reason: "The Light dial setting file is not valid JSON.",
     };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return {
       ok: false,
+      kind: "setting",
       reason: "The Light dial setting must be a JSON object.",
     };
   }
@@ -104,32 +109,40 @@ export function parseLightDialSetting(text: string): LightSettingParseResult {
   if (homeAssistantUrl === undefined) {
     return {
       ok: false,
+      kind: "setting",
       reason: "homeAssistantUrl must be an http or https URL.",
-    };
-  }
-  const tokenReference = parseTokenReference(parsed);
-  if (tokenReference === undefined) {
-    return {
-      ok: false,
-      reason: "tokenReference must be a valid op:// reference.",
     };
   }
   const tokenWrapper = parseTokenWrapper(parsed);
   if (tokenWrapper === undefined) {
     return {
       ok: false,
+      kind: "setting",
       reason: "tokenWrapper must be an absolute path.",
     };
   }
   const roomName = nonEmptyString(parsed, "roomName");
   if (roomName === undefined) {
-    return { ok: false, reason: "roomName must be a non-empty string." };
+    return {
+      ok: false,
+      kind: "setting",
+      reason: "roomName must be a non-empty string.",
+    };
   }
   const roomLights = parseRoomLights(parsed);
   if (roomLights === undefined) {
     return {
       ok: false,
+      kind: "setting",
       reason: "roomLights must be a non-empty list of unique light entity ids.",
+    };
+  }
+  const tokenReference = parseTokenReference(parsed);
+  if (tokenReference === undefined) {
+    return {
+      ok: false,
+      kind: "token",
+      reason: "tokenReference must be a valid op:// reference.",
     };
   }
   return {

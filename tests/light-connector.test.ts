@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { execFile } from "node:child_process";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { actionId, brightnessStep, clicks } from "../plugin/brands.ts";
 import type { ActionId, Clicks } from "../plugin/brands.ts";
 import { DialEngine } from "../plugin/dial-engine.ts";
@@ -18,6 +22,11 @@ import type { LightLog, LightState } from "../plugin/light-connector.ts";
 import { lightCliRunner } from "../plugin/light-runtime.ts";
 import { brightnessPercent } from "../src/light-brands.ts";
 import type { BrightnessPercent } from "../src/light-brands.ts";
+import { writeLightSetting } from "./support/fake-home-assistant.ts";
+import { testFolder } from "./support/test-folder.ts";
+
+const executeFile = promisify(execFile);
+const cliEntryPath = join(import.meta.dir, "../src/cli.ts");
 
 function mustActionId(value: string): ActionId {
   const result = actionId(value);
@@ -326,4 +335,54 @@ test("lightCliRunner runs the CLI by absolute path and maps refusal causes to Co
       ],
     },
   ]);
+});
+
+test("lightCliRunner maps a missing or invalid tokenReference from the real CLI to token and DialEngine logs errorKind token", async () => {
+  const folder = testFolder("light-runner-token-");
+  try {
+    writeLightSetting(folder, {
+      homeAssistantUrl: "http://127.0.0.1:8123",
+      tokenWrapper: "/example/bin/with-one-password-token",
+      roomName: "Study",
+      roomLights: ["light.example_lamp"],
+    });
+    const runner = lightCliRunner(
+      process.execPath,
+      cliEntryPath,
+      (command, args, options) =>
+        executeFile(command, args, {
+          ...options,
+          env: {
+            PATH: process.env.PATH ?? "",
+            XDG_CONFIG_HOME: folder,
+          },
+        }),
+    );
+
+    expect(await runner.read()).toEqual({ ok: false, kind: "token" });
+
+    const logs: Array<DialEngineLog | LightLog> = [];
+    const engine = new DialEngine(
+      {
+        log: (event) => logs.push(event),
+        schedule: () => () => {},
+      },
+      lightConnector({
+        read: runner.read,
+        set: runner.set,
+        log: (event) => logs.push(event),
+      }),
+    );
+    const id = mustActionId("dial-token-missing");
+    await engine.appear({
+      id,
+      setFeedbackLayout: () => Promise.resolve(),
+      setFeedback: () => Promise.resolve(),
+      saveRemembered: () => Promise.resolve(),
+    });
+    expect(logs).toContainEqual({ errorKind: "token" });
+    engine.disappear(id);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
