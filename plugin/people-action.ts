@@ -7,11 +7,28 @@ import type {
   WillDisappearEvent,
 } from "@elgato/streamdeck";
 import type { PeopleFeed } from "../src/people-feed.ts";
+import { actionId } from "./brands.ts";
+import {
+  forwardDialDisappear,
+  forwardDialPress,
+  forwardDialRotate,
+  forwardStripTap,
+} from "./dial-action.ts";
 import type { DialEngine } from "./dial-engine.ts";
 import type { PeopleState } from "./people-connector.ts";
 import type { PersonCard } from "./person-card.ts";
 
 type PeopleSettings = { currentPerson?: string };
+
+type ParsedPeopleSettings = {
+  readonly currentPerson?: string;
+};
+
+function parsePeopleSettings(raw: unknown): ParsedPeopleSettings {
+  if (typeof raw !== "object" || raw === null) return {};
+  const currentPerson: unknown = Reflect.get(raw, "currentPerson");
+  return typeof currentPerson === "string" ? { currentPerson } : {};
+}
 
 @action({ UUID: "com.example.wikideck.people" })
 export class PeopleAction extends SingletonAction<PeopleSettings> {
@@ -26,32 +43,38 @@ export class PeopleAction extends SingletonAction<PeopleSettings> {
   ): Promise<void> {
     const placed = event.action;
     if (!placed.isDial()) return;
+    const id = actionId(placed.id);
+    if (!id.ok) return;
+    const settings = parsePeopleSettings(event.payload.settings);
     await this.#dial.appear(
       {
-        id: placed.id,
+        id: id.value,
         setFeedbackLayout: (layout) => placed.setFeedbackLayout(layout),
         setFeedback: (card) => placed.setFeedback(card),
         saveRemembered: (currentPerson) =>
-          placed.setSettings({ ...event.payload.settings, currentPerson }),
+          placed.setSettings({ currentPerson }),
       },
-      event.payload.settings.currentPerson,
+      settings.currentPerson,
     );
   }
 
   override onWillDisappear(event: WillDisappearEvent<PeopleSettings>): void {
-    this.#dial.disappear(event.action.id);
+    forwardDialDisappear(this.#dial, event);
   }
+
   override async onDialRotate(
     event: DialRotateEvent<PeopleSettings>,
   ): Promise<void> {
-    await this.#dial.turn(event.action.id, event.payload.ticks);
+    await forwardDialRotate(this.#dial, event);
   }
+
   override async onDialUp(event: DialUpEvent<PeopleSettings>): Promise<void> {
-    await this.#dial.dialPress(event.action.id);
+    await forwardDialPress(this.#dial, event);
   }
+
   override async onTouchTap(
     event: TouchTapEvent<PeopleSettings>,
   ): Promise<void> {
-    await this.#dial.stripTap(event.action.id, event.payload.hold);
+    await forwardStripTap(this.#dial, event);
   }
 }

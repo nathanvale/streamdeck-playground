@@ -1,19 +1,21 @@
 import type { PeopleFeed } from "../src/people-feed.ts";
-import type { Connector } from "./dial-engine.ts";
+import type { Connector, ConnectorResult } from "./dial-engine.ts";
 import { personCard } from "./person-card.ts";
 import type { PersonCard } from "./person-card.ts";
 
 export type PeopleState = {
-  feed: PeopleFeed;
-  currentPerson: string | undefined;
+  readonly feed: PeopleFeed;
+  readonly currentPerson: string | undefined;
 };
 
-type PeopleLog = { count: number } | { errorKind: "feed" | "open" };
+export type PeopleLog =
+  | { readonly count: number }
+  | { readonly errorKind: "feed" | "open" };
 
 type PeopleConnectorPorts = {
-  feed: () => Promise<PeopleFeed>;
-  open: (link: string) => Promise<void>;
-  log: (event: PeopleLog) => void;
+  readonly feed: () => Promise<ConnectorResult<PeopleFeed>>;
+  readonly open: (link: string) => Promise<void>;
+  readonly log: (event: PeopleLog) => void;
 };
 
 const layoutPath = "layouts/person-card.json";
@@ -39,7 +41,7 @@ export function peopleConnector(
     fetch: () => ports.feed(),
     merge(current, feed, remembered) {
       const selected =
-        current === undefined ? remembered : current.currentPerson;
+        current.kind === "unread" ? remembered : current.state.currentPerson;
       const currentPerson = feed.people.some(
         (person) => person.firstName === selected,
       )
@@ -53,31 +55,53 @@ export function peopleConnector(
     onReadFailure() {
       ports.log({ errorKind: "feed" });
     },
-    turn(state, clicks) {
+    turn(state, delta) {
       const count = state.feed.people.length;
-      if (count === 0) return undefined;
+      if (count === 0) return { kind: "unchanged" };
       const position = Math.max(
         0,
         state.feed.people.findIndex(
           (person) => person.firstName === state.currentPerson,
         ),
       );
-      const next = (((position + (clicks % count)) % count) + count) % count;
+      const next = (((position + (delta % count)) % count) + count) % count;
       return {
-        feed: state.feed,
-        currentPerson: state.feed.people[next]?.firstName,
+        kind: "changed",
+        next: {
+          feed: state.feed,
+          currentPerson: state.feed.people[next]?.firstName,
+        },
       };
     },
     press,
-    async tap(state, longTouch) {
-      if (!longTouch) await press(state);
+    async tap(state, kind) {
+      switch (kind) {
+        case "short":
+          await press(state);
+          return;
+        case "long":
+          return;
+        default: {
+          const unexpected: never = kind satisfies never;
+          throw new Error(`unexpected-tap:${String(unexpected)}`);
+        }
+      }
     },
-    card(state, remembered, stale) {
-      return personCard(
-        state?.feed ?? emptyFeed,
-        state === undefined ? remembered : state.currentPerson,
-        stale,
-      );
+    card(copy, remembered, freshness) {
+      switch (copy.kind) {
+        case "unread":
+          return personCard(emptyFeed, remembered, freshness);
+        case "read":
+          return personCard(
+            copy.state.feed,
+            copy.state.currentPerson,
+            freshness,
+          );
+        default: {
+          const unexpected: never = copy satisfies never;
+          throw new Error(`unexpected-copy:${String(unexpected)}`);
+        }
+      }
     },
     remember(state) {
       return state.currentPerson;

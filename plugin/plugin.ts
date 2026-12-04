@@ -1,33 +1,65 @@
 import { streamDeck } from "@elgato/streamdeck";
+import type { Milliseconds } from "./brands.ts";
 import { DialEngine } from "./dial-engine.ts";
+import type { DialEngineLog } from "./dial-engine.ts";
+import { LightAction } from "./light-action.ts";
+import { lightConnector } from "./light-connector.ts";
+import type { LightLog } from "./light-connector.ts";
+import { lightCliRunner } from "./light-runtime.ts";
 import { PeopleAction } from "./people-action.ts";
 import { peopleConnector } from "./people-connector.ts";
+import type { PeopleLog } from "./people-connector.ts";
 import { openNote, peopleFeedRunner } from "./people-runtime.ts";
 
 const bunPath = process.env.WIKI_DECK_BUN;
 const cliPath = process.env.WIKI_DECK_CLI;
 if (!bunPath || !cliPath) throw new Error("feed-build-config");
-const logger = streamDeck.logger.createScope("people");
-const log = (event: object) => {
-  logger.info(JSON.stringify(event));
+
+function scheduleTimer(
+  callback: () => Promise<void>,
+  delay: Milliseconds,
+): () => void {
+  const timer = setTimeout(() => {
+    void callback();
+  }, delay);
+  return () => {
+    clearTimeout(timer);
+  };
+}
+
+const peopleLogger = streamDeck.logger.createScope("people");
+const logPeople = (event: DialEngineLog | PeopleLog): void => {
+  peopleLogger.info(JSON.stringify(event));
 };
-const dial = new DialEngine(
+const peopleDial = new DialEngine(
   {
-    log,
-    schedule: (callback, milliseconds) => {
-      const timer = setTimeout(() => {
-        void callback();
-      }, milliseconds);
-      return () => {
-        clearTimeout(timer);
-      };
-    },
+    log: logPeople,
+    schedule: scheduleTimer,
   },
   peopleConnector({
     feed: peopleFeedRunner(bunPath, cliPath),
     open: openNote,
-    log,
+    log: logPeople,
   }),
 );
-streamDeck.actions.registerAction(new PeopleAction(dial));
+
+const lightLogger = streamDeck.logger.createScope("light");
+const logLight = (event: DialEngineLog | LightLog): void => {
+  lightLogger.info(JSON.stringify(event));
+};
+const lightRunner = lightCliRunner(bunPath, cliPath);
+const lightDial = new DialEngine(
+  {
+    log: logLight,
+    schedule: scheduleTimer,
+  },
+  lightConnector({
+    read: lightRunner.read,
+    set: lightRunner.set,
+    log: logLight,
+  }),
+);
+
+streamDeck.actions.registerAction(new PeopleAction(peopleDial));
+streamDeck.actions.registerAction(new LightAction(lightDial));
 await streamDeck.connect();

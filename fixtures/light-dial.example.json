@@ -1,0 +1,7 @@
+{
+  "homeAssistantUrl": "http://homeassistant.local:8123",
+  "tokenReference": "op://example-vault/example-item/credential",
+  "tokenWrapper": "/usr/local/bin/with-one-password-token",
+  "roomName": "Study",
+  "roomLights": ["light.example_lamp"]
+}

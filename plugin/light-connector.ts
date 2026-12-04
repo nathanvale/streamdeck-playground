@@ -1,0 +1,138 @@
+import {
+  brightnessPercent,
+  maxBrightnessPercent,
+  minBrightnessPercent,
+} from "../src/light-brands.ts";
+import type { BrightnessPercent } from "../src/light-brands.ts";
+import { brightnessStep } from "./brands.ts";
+import type { BrightnessStep, Clicks } from "./brands.ts";
+import type {
+  Connector,
+  ConnectorErrorKind,
+  ConnectorResult,
+  TurnResult,
+} from "./dial-engine.ts";
+import { lightCard } from "./light-card.ts";
+import type { LightCard } from "./light-card.ts";
+
+export type LightState =
+  | { readonly roomName: string; readonly power: "off" }
+  | {
+      readonly roomName: string;
+      readonly power: "on";
+      readonly brightness: BrightnessPercent;
+    };
+
+export type LightLog =
+  | { readonly power: "off" }
+  | { readonly power: "on"; readonly brightness: number }
+  | { readonly errorKind: ConnectorErrorKind };
+
+type LightConnectorPorts = {
+  readonly read: () => Promise<ConnectorResult<LightState>>;
+  readonly set: (target: LightState) => Promise<ConnectorResult<LightState>>;
+  readonly log: (event: LightLog) => void;
+  readonly step?: BrightnessStep;
+};
+
+const layoutPath = "layouts/light-card.json";
+const initialStep = brightnessStep(5);
+if (!initialStep.ok) throw new Error("invalid-default-brightness-step");
+export const defaultBrightnessStep: BrightnessStep = initialStep.value;
+
+function clampBrightness(value: number): BrightnessPercent {
+  const clamped = Math.min(
+    maxBrightnessPercent,
+    Math.max(minBrightnessPercent, value),
+  );
+  const branded = brightnessPercent(clamped);
+  if (!branded.ok) throw new Error("invalid-clamped-brightness");
+  return branded.value;
+}
+
+export function turnLight(
+  state: LightState,
+  delta: Clicks,
+  step: BrightnessStep = defaultBrightnessStep,
+): TurnResult<LightState> {
+  if (delta === 0) return { kind: "unchanged" };
+  switch (state.power) {
+    case "off": {
+      const target =
+        delta > 0
+          ? clampBrightness(minBrightnessPercent + (delta - 1) * step)
+          : clampBrightness(minBrightnessPercent);
+      return {
+        kind: "changed",
+        next: {
+          roomName: state.roomName,
+          power: "on",
+          brightness: target,
+        },
+      };
+    }
+    case "on": {
+      const target = clampBrightness(state.brightness.value + delta * step);
+      if (target.value === state.brightness.value) {
+        return { kind: "unchanged" };
+      }
+      return {
+        kind: "changed",
+        next: {
+          roomName: state.roomName,
+          power: "on",
+          brightness: target,
+        },
+      };
+    }
+    default: {
+      const unexpected: never = state satisfies never;
+      throw new Error(`unexpected-power:${String(unexpected)}`);
+    }
+  }
+}
+
+export function lightConnector(
+  ports: LightConnectorPorts,
+): Connector<LightState, LightCard, LightState> {
+  const step = ports.step ?? defaultBrightnessStep;
+
+  return {
+    layout: layoutPath,
+    fetch: () => ports.read(),
+    merge(_current, data) {
+      return data;
+    },
+    onRead(state) {
+      switch (state.power) {
+        case "off":
+          ports.log({ power: "off" });
+          return;
+        case "on":
+          ports.log({ power: "on", brightness: state.brightness.value });
+          return;
+        default: {
+          const unexpected: never = state satisfies never;
+          throw new Error(`unexpected-power:${String(unexpected)}`);
+        }
+      }
+    },
+    onReadFailure(kind) {
+      ports.log({ errorKind: kind });
+    },
+    turn(state, delta) {
+      return turnLight(state, delta, step);
+    },
+    send(target) {
+      return ports.set(target);
+    },
+    press: async () => {},
+    tap: async () => {},
+    card(copy, _remembered, freshness) {
+      return lightCard(copy, freshness);
+    },
+    remember() {
+      return undefined;
+    },
+  };
+}

@@ -71,6 +71,19 @@ A **Deck action** on a **Dial** that steps through the **People roster**, one **
 A kind of **Deck action**.
 _Avoid_: people knob, contacts dial, person picker
 
+**Light dial**:
+A **Deck action** on a **Dial** that brightens and dims the **Room lights** by one **Brightness step** per **Click**, showing the room name, level, and bar or "Off" on its **Strip segment**.
+A kind of **Deck action**.
+_Avoid_: light knob, dimmer dial, brightness control
+
+**Room lights**:
+The non-empty list of Home Assistant `light.` entity ids configured in the local setting for the **Light dial** to read and change together.
+_Avoid_: bulbs, lamps, room group
+
+**Brightness step**:
+The fixed percentage change applied per **Click** of a **Turn** on the **Light dial**, starting at 5 percent and clamped between 1 and 100 percent.
+_Avoid_: dim increment, step delta, tick size
+
 **Dial engine**:
 The module that runs every **Dial** copy's lifecycle, refresh schedule, **Stale card** tracking, render queue, and saved setting, delegating action-specific behaviour to a **Connector**.
 See also **Connector**.

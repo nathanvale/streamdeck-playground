@@ -1,128 +1,12 @@
 import { expect, test } from "bun:test";
-import { DialEngine } from "../plugin/dial-engine.ts";
-import type { Connector, DeckActionCopy } from "../plugin/dial-engine.ts";
-
-type FakeState = { value: number; tag: string };
-type FakeCard = { label: string; stale: boolean };
-
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-  reject: (reason: Error) => void;
-};
-
-function deferred<T>(): Deferred<T> {
-  let resolve: (value: T) => void = () => {};
-  let reject: (reason: Error) => void = () => {};
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
-function fakeHarness(options?: {
-  fetch?: () => Promise<FakeState>;
-  merge?: (
-    current: FakeState | undefined,
-    data: FakeState,
-    remembered: string | undefined,
-  ) => FakeState;
-}) {
-  let nextRead: () => Promise<FakeState> = () =>
-    Promise.resolve({ value: 1, tag: "v1" });
-  const logs: Array<{ errorKind: "display" }> = [];
-  const readEvents: string[] = [];
-  const scheduled = new Set<() => Promise<void>>();
-  const delays: number[] = [];
-  const pressed: FakeState[] = [];
-  const tapped: Array<{ state: FakeState; longTouch: boolean }> = [];
-  const connector: Connector<FakeState, FakeCard> = {
-    layout: "layouts/fake.json",
-    fetch: () => (options?.fetch ? options.fetch() : nextRead()),
-    merge: (current, data, remembered) =>
-      options?.merge ? options.merge(current, data, remembered) : data,
-    onRead: (data) => {
-      readEvents.push(`ok:${data.tag}`);
-    },
-    onReadFailure: () => {
-      readEvents.push("fail");
-    },
-    turn: (state, clicks) =>
-      clicks === 0
-        ? undefined
-        : {
-            value: state.value + clicks,
-            tag: `v${String(state.value + clicks)}`,
-          },
-    press: (state) => {
-      pressed.push(state);
-      return Promise.resolve();
-    },
-    tap: (state, longTouch) => {
-      tapped.push({ state, longTouch });
-      return Promise.resolve();
-    },
-    card: (state, remembered, stale) => ({
-      label: state ? state.tag : (remembered ?? "empty"),
-      stale,
-    }),
-    remember: (state) => state.tag,
-  };
-  const engine = new DialEngine(
-    {
-      log: (event) => logs.push(event),
-      schedule: (callback, milliseconds) => {
-        scheduled.add(callback);
-        delays.push(milliseconds);
-        return () => {
-          scheduled.delete(callback);
-        };
-      },
-    },
-    connector,
-  );
-  function makeCopy(id: string, overrides?: Partial<DeckActionCopy<FakeCard>>) {
-    const cards: FakeCard[] = [];
-    const layouts: string[] = [];
-    const saved: string[] = [];
-    const action: DeckActionCopy<FakeCard> = {
-      id,
-      setFeedbackLayout: (layout) => {
-        layouts.push(layout);
-        return Promise.resolve();
-      },
-      setFeedback: (card) => {
-        cards.push(card);
-        return Promise.resolve();
-      },
-      saveRemembered: (value) => {
-        saved.push(value);
-        return Promise.resolve();
-      },
-      ...overrides,
-    };
-    return { action, cards, layouts, saved };
-  }
-  return {
-    engine,
-    makeCopy,
-    logs,
-    readEvents,
-    scheduled,
-    delays,
-    pressed,
-    tapped,
-    setRead: (fn: () => Promise<FakeState>) => {
-      nextRead = fn;
-    },
-    tick: async () => {
-      const callbacks = [...scheduled];
-      scheduled.clear();
-      for (const callback of callbacks) await callback();
-    },
-  };
-}
+import type { ConnectorResult } from "../plugin/dial-engine.ts";
+import {
+  deferred,
+  fakeHarness,
+  mustActionId,
+  mustClicks,
+} from "./support/dial-engine-harness.ts";
+import type { Deferred, FakeState } from "./support/dial-engine-harness.ts";
 
 test("marks card stale after two failed reads in a row and clears stale after a success", async () => {
   const h = fakeHarness();
@@ -130,25 +14,25 @@ test("marks card stale after two failed reads in a row and clears stale after a 
   await h.engine.appear(a.action);
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
 
-  h.setRead(() => Promise.reject(new Error("read-1")));
+  h.setRead(() => Promise.resolve({ ok: false, kind: "feed" }));
   await h.tick();
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
 
-  h.setRead(() => Promise.reject(new Error("read-2")));
+  h.setRead(() => Promise.resolve({ ok: false, kind: "feed" }));
   await h.tick();
   expect(a.cards).toEqual([
     { label: "v1", stale: false },
     { label: "v1", stale: true },
   ]);
 
-  h.setRead(() => Promise.resolve({ value: 2, tag: "v2" }));
+  h.setRead(() => Promise.resolve({ ok: true, data: { value: 2, tag: "v2" } }));
   await h.tick();
   expect(a.cards).toEqual([
     { label: "v1", stale: false },
     { label: "v1", stale: true },
     { label: "v2", stale: false },
   ]);
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
 });
 
 test("skips setFeedback when the rendered card JSON is unchanged", async () => {
@@ -158,16 +42,16 @@ test("skips setFeedback when the rendered card JSON is unchanged", async () => {
   await h.tick();
   await h.tick();
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
 });
 
 test("disappear stops later reads and renders", async () => {
-  const pending = deferred<FakeState>();
+  const pending = deferred<ConnectorResult<FakeState>>();
   const h = fakeHarness({ fetch: () => pending.promise });
   const a = h.makeCopy("a");
   const appearing = h.engine.appear(a.action);
-  h.engine.disappear("a");
-  pending.resolve({ value: 9, tag: "v9" });
+  h.engine.disappear(a.id);
+  pending.resolve({ ok: true, data: { value: 9, tag: "v9" } });
   await appearing;
   expect(a.cards).toEqual([]);
   expect(a.saved).toEqual([]);
@@ -175,8 +59,8 @@ test("disappear stops later reads and renders", async () => {
 });
 
 test("a replaced copy (appear twice with one id) never renders the old state", async () => {
-  const firstRead = deferred<FakeState>();
-  const secondRead = deferred<FakeState>();
+  const firstRead = deferred<ConnectorResult<FakeState>>();
+  const secondRead = deferred<ConnectorResult<FakeState>>();
   const firstReadStarted = deferred<void>();
   let callCount = 0;
   const h = fakeHarness({
@@ -196,16 +80,16 @@ test("a replaced copy (appear twice with one id) never renders the old state", a
   await firstReadStarted.promise;
   const secondAppear = h.engine.appear(second.action);
 
-  firstRead.resolve({ value: 1, tag: "old-state" });
+  firstRead.resolve({ ok: true, data: { value: 1, tag: "old-state" } });
   await firstAppear;
   expect(first.cards).toEqual([]);
   expect(second.cards).toEqual([]);
 
-  secondRead.resolve({ value: 2, tag: "new-state" });
+  secondRead.resolve({ ok: true, data: { value: 2, tag: "new-state" } });
   await secondAppear;
   expect(first.cards).toEqual([]);
   expect(second.cards).toEqual([{ label: "new-state", stale: false }]);
-  h.engine.disappear("shared");
+  h.engine.disappear(second.id);
 });
 
 test("render failure logs display error and allows subsequent renders to succeed", async () => {
@@ -225,17 +109,18 @@ test("render failure logs display error and allows subsequent renders to succeed
   failFeedback = false;
   await h.tick();
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
 });
 
 test("runs at most one read at a time per copy", async () => {
   let calls = 0;
-  let pending: Deferred<FakeState> | undefined;
+  let pending: Deferred<ConnectorResult<FakeState>> | undefined;
   const h = fakeHarness({
     fetch: () => {
       calls += 1;
-      if (calls === 1) return Promise.resolve({ value: 1, tag: "v1" });
-      pending = deferred<FakeState>();
+      if (calls === 1)
+        return Promise.resolve({ ok: true, data: { value: 1, tag: "v1" } });
+      pending = deferred<ConnectorResult<FakeState>>();
       return pending.promise;
     },
   });
@@ -245,10 +130,10 @@ test("runs at most one read at a time per copy", async () => {
   const first = refresh?.();
   const second = refresh?.();
   expect(calls).toBe(2);
-  pending?.resolve({ value: 2, tag: "v2" });
+  pending?.resolve({ ok: true, data: { value: 2, tag: "v2" } });
   await Promise.all([first, second]);
   expect(a.cards.at(-1)).toEqual({ label: "v2", stale: false });
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
 });
 
 test("saves the remembered value only when it differs from the last saved value", async () => {
@@ -260,16 +145,16 @@ test("saves the remembered value only when it differs from the last saved value"
   await h.tick();
   expect(a.saved).toEqual([]);
 
-  await h.engine.turn("a", 1);
+  await h.engine.turn(a.id, mustClicks(1));
   expect(a.saved).toEqual(["v2"]);
 
-  h.setRead(() => Promise.resolve({ value: 2, tag: "v2" }));
+  h.setRead(() => Promise.resolve({ ok: true, data: { value: 2, tag: "v2" } }));
   await h.tick();
   expect(a.saved).toEqual(["v2"]);
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
 });
 
-test("layout failure logs display error and carries on; turn ignores non-safe-integer clicks and unknown ids", async () => {
+test("layout failure logs display error and carries on; turn ignores unknown ids and unchanged turns", async () => {
   const h = fakeHarness();
   const a = h.makeCopy("a", {
     setFeedbackLayout: () => Promise.reject(new Error("layout-failed")),
@@ -278,20 +163,15 @@ test("layout failure logs display error and carries on; turn ignores non-safe-in
   expect(h.logs).toEqual([{ errorKind: "display" }]);
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
 
-  await h.engine.turn("a", Number.NaN);
-  await h.engine.turn("a", 1.5);
-  await h.engine.turn("a", Number.POSITIVE_INFINITY);
-  await h.engine.turn("missing", 1);
-  await h.engine.turn("a", 0);
+  await h.engine.turn(mustActionId("missing"), mustClicks(1));
+  await h.engine.turn(a.id, mustClicks(0));
   expect(a.cards).toEqual([{ label: "v1", stale: false }]);
 
-  await h.engine.dialPress("a");
-  await h.engine.stripTap("a", true);
+  await h.engine.dialPress(a.id);
+  await h.engine.stripTap(a.id, "long");
   expect(h.pressed).toEqual([{ value: 1, tag: "v1" }]);
-  expect(h.tapped).toEqual([
-    { state: { value: 1, tag: "v1" }, longTouch: true },
-  ]);
-  h.engine.disappear("a");
+  expect(h.tapped).toEqual([{ state: { value: 1, tag: "v1" }, kind: "long" }]);
+  h.engine.disappear(a.id);
 });
 
 test("Turn during a held read is preserved when the read completes", async () => {
@@ -300,18 +180,18 @@ test("Turn during a held read is preserved when the read completes", async () =>
   const h = fakeHarness({
     fetch: async () => {
       calls += 1;
-      if (calls === 1) return { value: 1, tag: "v1" };
+      if (calls === 1) return { ok: true, data: { value: 1, tag: "v1" } };
       await held.promise;
-      return { value: 1, tag: "v1" };
+      return { ok: true, data: { value: 1, tag: "v1" } };
     },
-    merge: (current, data) => current ?? data,
+    merge: (current, data) => (current.kind === "read" ? current.state : data),
   });
   const a = h.makeCopy("a");
   await h.engine.appear(a.action, "v1");
   const [refresh] = [...h.scheduled];
   h.scheduled.clear();
   const refreshing = refresh?.();
-  await h.engine.turn("a", 1);
+  await h.engine.turn(a.id, mustClicks(1));
   held.resolve();
   await refreshing;
   expect(a.cards).toEqual([
@@ -319,11 +199,11 @@ test("Turn during a held read is preserved when the read completes", async () =>
     { label: "v2", stale: false },
   ]);
   expect(a.saved).toEqual(["v2"]);
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
 });
 
 test("disappear during a successful read skips merge and onRead", async () => {
-  const pending = deferred<FakeState>();
+  const pending = deferred<ConnectorResult<FakeState>>();
   const fetchStarted = deferred<void>();
   let mergeCalls = 0;
   const h = fakeHarness({
@@ -339,8 +219,8 @@ test("disappear during a successful read skips merge and onRead", async () => {
   const a = h.makeCopy("a");
   const appearing = h.engine.appear(a.action);
   await fetchStarted.promise;
-  h.engine.disappear("a");
-  pending.resolve({ value: 9, tag: "v9" });
+  h.engine.disappear(a.id);
+  pending.resolve({ ok: true, data: { value: 9, tag: "v9" } });
   await appearing;
   expect(mergeCalls).toBe(0);
   expect(h.readEvents).toEqual([]);
@@ -348,7 +228,7 @@ test("disappear during a successful read skips merge and onRead", async () => {
 });
 
 test("disappear during a failed read skips onReadFailure", async () => {
-  const pending = deferred<FakeState>();
+  const pending = deferred<ConnectorResult<FakeState>>();
   const fetchStarted = deferred<void>();
   const h = fakeHarness({
     fetch: () => {
@@ -359,8 +239,8 @@ test("disappear during a failed read skips onReadFailure", async () => {
   const a = h.makeCopy("a");
   const appearing = h.engine.appear(a.action);
   await fetchStarted.promise;
-  h.engine.disappear("a");
-  pending.reject(new Error("read-failed"));
+  h.engine.disappear(a.id);
+  pending.resolve({ ok: false, kind: "feed" });
   await appearing;
   expect(h.readEvents).toEqual([]);
   expect(a.cards).toEqual([]);
@@ -373,7 +253,7 @@ test("layout failure after disappear still logs a display error", async () => {
     setFeedbackLayout: () => layout.promise,
   });
   const appearing = h.engine.appear(a.action);
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
   layout.reject(new Error("layout-failed"));
   await appearing;
   expect(a.cards).toEqual([]);
@@ -392,8 +272,185 @@ test("render failure after disappear still logs a display error", async () => {
   });
   const appearing = h.engine.appear(a.action);
   await renderStarted.promise;
-  h.engine.disappear("a");
+  h.engine.disappear(a.id);
   render.reject(new Error("render-failed"));
   await appearing;
   expect(h.logs).toEqual([{ errorKind: "display" }]);
+});
+
+test("send updates the strip before the send lands, keeps clicks during a send, sends one at a time, and sends the combined target next", async () => {
+  const sentTargets: FakeState[] = [];
+  const pendingSends: Array<Deferred<ConnectorResult<FakeState>>> = [];
+  const secondSendStarted = deferred<void>();
+  const h = fakeHarness({
+    send: (target) => {
+      sentTargets.push(target);
+      const next = deferred<ConnectorResult<FakeState>>();
+      pendingSends.push(next);
+      if (sentTargets.length === 2) secondSendStarted.resolve();
+      return next.promise;
+    },
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+  expect(a.cards).toEqual([{ label: "v1", stale: false }]);
+
+  await h.engine.turn(a.id, mustClicks(2));
+  expect(a.cards).toEqual([
+    { label: "v1", stale: false },
+    { label: "v3", stale: false },
+  ]);
+  expect(sentTargets).toEqual([{ value: 3, tag: "v3" }]);
+
+  await h.engine.turn(a.id, mustClicks(1));
+  await h.engine.turn(a.id, mustClicks(2));
+  expect(a.cards.at(-1)).toEqual({ label: "v6", stale: false });
+  expect(sentTargets).toEqual([{ value: 3, tag: "v3" }]);
+
+  pendingSends[0]?.resolve({ ok: true, data: { value: 3, tag: "v3" } });
+  await secondSendStarted.promise;
+  expect(sentTargets).toEqual([
+    { value: 3, tag: "v3" },
+    { value: 6, tag: "v6" },
+  ]);
+  expect(a.cards.at(-1)).toEqual({ label: "v6", stale: false });
+
+  pendingSends[1]?.resolve({ ok: true, data: { value: 6, tag: "v6" } });
+  await h.tick();
+  expect(a.cards.at(-1)).toEqual({ label: "v1", stale: false });
+  h.engine.disappear(a.id);
+});
+
+test("a failed send logs its kind, restores the last real state, and leaves the dial usable", async () => {
+  const sentTargets: FakeState[] = [];
+  const restored = deferred<void>();
+  const recovered = deferred<void>();
+  let failNext = true;
+  const h = fakeHarness({
+    send: (target) => {
+      sentTargets.push(target);
+      if (failNext) {
+        failNext = false;
+        return Promise.resolve({ ok: false, kind: "unreachable" });
+      }
+      return Promise.resolve({ ok: true, data: target });
+    },
+  });
+  const a = h.makeCopy("a", {
+    setFeedback: (card) => {
+      a.cards.push(card);
+      if (a.cards.length === 3) restored.resolve();
+      if (a.cards.length === 4) recovered.resolve();
+      return Promise.resolve();
+    },
+  });
+  await h.engine.appear(a.action);
+
+  await h.engine.turn(a.id, mustClicks(3));
+  await restored.promise;
+  expect(h.logs).toEqual([{ errorKind: "unreachable" }]);
+  expect(a.cards.at(-1)).toEqual({ label: "v1", stale: false });
+
+  await h.engine.turn(a.id, mustClicks(2));
+  await recovered.promise;
+  expect(sentTargets).toEqual([
+    { value: 4, tag: "v4" },
+    { value: 3, tag: "v3" },
+  ]);
+  expect(a.cards.at(-1)).toEqual({ label: "v3", stale: false });
+  h.engine.disappear(a.id);
+});
+
+test("a read landing during an in-flight send does not overwrite the shown target", async () => {
+  const pendingSend = deferred<ConnectorResult<FakeState>>();
+  const h = fakeHarness({
+    send: () => pendingSend.promise,
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+
+  await h.engine.turn(a.id, mustClicks(4));
+  expect(a.cards.at(-1)).toEqual({ label: "v5", stale: false });
+
+  h.setRead(() => Promise.resolve({ ok: true, data: { value: 2, tag: "v2" } }));
+  await h.tick();
+  expect(a.cards.at(-1)).toEqual({ label: "v5", stale: false });
+
+  pendingSend.resolve({ ok: true, data: { value: 5, tag: "v5" } });
+  h.setRead(() => Promise.resolve({ ok: true, data: { value: 5, tag: "v5" } }));
+  await h.tick();
+  expect(a.cards.at(-1)).toEqual({ label: "v5", stale: false });
+  h.engine.disappear(a.id);
+});
+
+test("T1: a rejecting fetch is treated as a bug and does not mark the card stale", async () => {
+  const h = fakeHarness();
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+
+  h.setRead(() => Promise.reject(new Error("unexpected-fetch-bug")));
+  let caught: unknown;
+  try {
+    await h.tick();
+  } catch (error: unknown) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught instanceof Error ? caught.message : "").toBe(
+    "unexpected-fetch-bug",
+  );
+  expect(a.cards).toEqual([{ label: "v1", stale: false }]);
+  expect(h.readEvents).toEqual(["ok:v1"]);
+  h.engine.disappear(a.id);
+});
+
+test("T2: a throwing merge surfaces as a bug and does not turn the card stale", async () => {
+  let shouldThrow = false;
+  const h = fakeHarness({
+    merge: (_current, data) => {
+      if (shouldThrow) throw new Error("merge-bug");
+      return data;
+    },
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+
+  shouldThrow = true;
+  let caught: unknown;
+  try {
+    await h.tick();
+  } catch (error: unknown) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught instanceof Error ? caught.message : "").toBe("merge-bug");
+  expect(a.cards).toEqual([{ label: "v1", stale: false }]);
+  h.engine.disappear(a.id);
+});
+
+test("T2: a throwing card surfaces as a bug instead of logging a display error", async () => {
+  let shouldThrow = false;
+  const h = fakeHarness({
+    card: (copy, remembered, freshness) => {
+      if (shouldThrow) throw new Error("card-bug");
+      return {
+        label: copy.kind === "read" ? copy.state.tag : (remembered ?? "empty"),
+        stale: freshness === "stale",
+      };
+    },
+  });
+  const a = h.makeCopy("a");
+  await h.engine.appear(a.action);
+
+  shouldThrow = true;
+  let caught: unknown;
+  try {
+    await h.engine.turn(a.id, mustClicks(1));
+  } catch (error: unknown) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught instanceof Error ? caught.message : "").toBe("card-bug");
+  expect(h.logs).toEqual([]);
+  h.engine.disappear(a.id);
 });
