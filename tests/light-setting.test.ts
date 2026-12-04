@@ -8,6 +8,7 @@ import {
   startFakeHomeAssistant,
   writeLightSetting,
 } from "./support/fake-home-assistant.ts";
+import { parseLightDialSetting } from "../src/light-setting.ts";
 import { shouldSkipLoopback } from "./support/loopback-connect-probe.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -43,6 +44,46 @@ test.each([
       tokenWrapper: "/example/bin/with-one-password-token",
       roomName: "Study",
       roomLights: ["switch.example_lamp"],
+    }),
+  ],
+  [
+    "homeAssistantUrl with a query",
+    JSON.stringify({
+      homeAssistantUrl: "http://127.0.0.1:8123/?token=example",
+      tokenReference: "op://example-vault/example-item/credential",
+      tokenWrapper: "/example/bin/with-one-password-token",
+      roomName: "Study",
+      roomLights: ["light.example_lamp"],
+    }),
+  ],
+  [
+    "homeAssistantUrl with a fragment",
+    JSON.stringify({
+      homeAssistantUrl: "http://127.0.0.1:8123/#example",
+      tokenReference: "op://example-vault/example-item/credential",
+      tokenWrapper: "/example/bin/with-one-password-token",
+      roomName: "Study",
+      roomLights: ["light.example_lamp"],
+    }),
+  ],
+  [
+    "homeAssistantUrl with a bare trailing question mark",
+    JSON.stringify({
+      homeAssistantUrl: "http://127.0.0.1:8123/ha/?",
+      tokenReference: "op://example-vault/example-item/credential",
+      tokenWrapper: "/example/bin/with-one-password-token",
+      roomName: "Study",
+      roomLights: ["light.example_lamp"],
+    }),
+  ],
+  [
+    "homeAssistantUrl with a bare trailing hash",
+    JSON.stringify({
+      homeAssistantUrl: "http://127.0.0.1:8123/ha/#",
+      tokenReference: "op://example-vault/example-item/credential",
+      tokenWrapper: "/example/bin/with-one-password-token",
+      roomName: "Study",
+      roomLights: ["light.example_lamp"],
     }),
   ],
 ])(
@@ -207,5 +248,31 @@ test.each([
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  },
+);
+
+test.each([
+  ["a plain base URL", "http://ha.example:8123", "http://ha.example:8123"],
+  [
+    "a reverse-proxy path prefix",
+    "http://ha.example:8123/ha/",
+    "http://ha.example:8123/ha",
+  ],
+])(
+  "the setting keeps %s as the Home Assistant base URL",
+  (_label, homeAssistantUrl, expected) => {
+    const parsed = parseLightDialSetting(
+      JSON.stringify({
+        homeAssistantUrl,
+        tokenReference: "op://example-vault/example-item/credential",
+        tokenWrapper: "/example/bin/with-one-password-token",
+        roomName: "Study",
+        roomLights: ["light.example_lamp"],
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    expect(parsed.ok ? parsed.setting.homeAssistantUrl : undefined).toBe(
+      expected,
+    );
   },
 );

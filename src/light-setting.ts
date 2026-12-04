@@ -42,6 +42,7 @@ function nonEmptyString(source: object, field: string): string | undefined {
 function parseHomeAssistantUrl(source: object): string | undefined {
   const raw = nonEmptyString(source, "homeAssistantUrl");
   if (raw === undefined) return undefined;
+  if (raw.includes("?") || raw.includes("#")) return undefined;
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
