@@ -7,6 +7,7 @@ description: "Design, build, change or review a Stream Deck key, dial or Connect
 
 - **Situations:** scan [situations.md](situations.md) before you write or review a Recipe: it maps what you want the control to do to the piece that does it.
 - **Terms:** read [vocabulary.md](vocabulary.md) when a term is unclear.
+- **Contract and example:** `KeyRecipe` and its Slots live in deck-kit's `contract/recipes.ts`, the Connector in `contract/connector.ts`; `plugin/recipes/person-key.ts` with `tests/recipes/person-key.test.ts` is a worked Recipe and table.
 - **Connectors:** read [connector.md](connector.md) before you write or change one.
 - **Gates:** propose each gate in [gates.md](gates.md) that the project lacks.
 
@@ -16,9 +17,9 @@ You were asked to design, build or change a key, a dial or a Connector.
 
 1. **Brief.** Before your first edit, write these four lines, and repeat them in your final reply:
    - **Thing:** the outside thing and its Connector, existing or new.
-   - **Recipe:** Key recipe or Dial recipe, and what each Slot does in the owner's words.
+   - **Recipe:** Key recipe, and what each Slot does in the owner's words. The Deck core refuses a Dial recipe until the Dial engine lands.
    - **Pieces:** the situations row for each Slot, or "inline" with the reason.
-   - **Proof:** the table test rows (with `deck-kit/testing` fakes), the MCP Deck press, and the hardware run.
+   - **Proof:** the table test rows (plain calls of each Slot; the `deck-kit/testing` fakes are for the Plug and Connector), the MCP Deck press, and the hardware run.
 2. **Write** the Recipe, applying every decision under Decide.
 3. **Check** it against every line of [review-checklist.md](review-checklist.md).
 
@@ -59,6 +60,6 @@ A person asks how a control works or how to build one.
 
 - The Recipe names neither its action id nor its Connector; the Plug line does.
 - Every Slot is filled by a situations row or named inline with its reason.
-- The project's typecheck and lint pass with no new `as`, suppression or cast.
+- The project's typecheck, lint and fallow pass with no new `as`, suppression or cast.
 - The table test passes, and one of its rows was seen red.
 - The Plug line and the manifest entry are in; for a key, an MCP Deck press is recorded (place it, press it with the StreamDeck MCP, read the plugin log); the hardware run is recorded, or you say why it did not run.

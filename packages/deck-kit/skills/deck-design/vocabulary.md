@@ -9,5 +9,5 @@
 - **Piece:** a small shared piece that fills a Slot in two or more Recipes.
 - **Intent:** what a Slot asks the Deck core to do.
 - **Shared state** and **Copy view:** what every copy sees, and what one copy remembers.
-- **Plug:** a checked pairing of one Connector with one Recipe.
+- **Plug:** a checked pairing of an action id, one Connector and one Recipe.
 - **Stale card** and **Offline card:** a card still showing the last good values after two failed reads (marked offline), or a card with no values when no read has ever succeeded (`failing` reading).

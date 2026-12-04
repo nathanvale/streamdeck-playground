@@ -201,27 +201,40 @@ describe("deck-design skill guards class checks", () => {
       );
       expect(manifestProblems(validFile)).toEqual([]);
 
-      const badCases: ReadonlyArray<readonly [string, string]> = [
-        ["invalid-json.json", "{ not json"],
-        ["no-skills.json", JSON.stringify({ name: "deck-kit" })],
-        ["empty-skills.json", JSON.stringify({ name: "deck-kit", skills: [] })],
+      const badCases: ReadonlyArray<readonly [string, string, string]> = [
+        ["invalid-json.json", "{ not json", "is not valid JSON"],
+        [
+          "no-skills.json",
+          JSON.stringify({ name: "deck-kit" }),
+          "has no skills array",
+        ],
+        [
+          "empty-skills.json",
+          JSON.stringify({ name: "deck-kit", skills: [] }),
+          "does not list ./skills/deck-design",
+        ],
         [
           "other-skill.json",
           JSON.stringify({ name: "deck-kit", skills: ["./skills/other"] }),
+          "does not list ./skills/deck-design",
         ],
         [
           "non-string-skill.json",
-          JSON.stringify({ name: "deck-kit", skills: [42] }),
+          JSON.stringify({
+            name: "deck-kit",
+            skills: [42, "./skills/deck-design"],
+          }),
+          "has a non-string entry in skills",
         ],
       ];
-      for (const [name, content] of badCases) {
+      for (const [name, content, message] of badCases) {
         const file = join(dir, name);
         writeFileSync(file, content);
-        expect(manifestProblems(file).length).toBeGreaterThan(0);
+        expect(manifestProblems(file).join("\n")).toContain(message);
       }
-      expect(
-        manifestProblems(join(dir, "missing.json")).length,
-      ).toBeGreaterThan(0);
+      expect(manifestProblems(join(dir, "missing.json")).join("\n")).toContain(
+        "does not exist",
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
