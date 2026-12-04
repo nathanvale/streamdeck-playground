@@ -68,6 +68,8 @@ export class Lane<Shared> implements LaneBase {
   #start(): void {
     this.#running = true;
     this.#generation += 1;
+    this.#failures = 0;
+    this.reading = { kind: "unread" };
     const run = this.#cycle(this.#generation);
     this.#inflight = run;
     const clear = (): void => {

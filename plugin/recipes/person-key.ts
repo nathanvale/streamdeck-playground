@@ -1,4 +1,4 @@
-import { controlId, svgMarkup, valueOrThrow } from "deck-kit";
+import { controlId, fieldOf, svgMarkup, valueOrThrow } from "deck-kit";
 import type {
   Intent,
   KeyCard,
@@ -29,10 +29,7 @@ const planLimit = 15;
 const background = "#1f2933";
 
 function savedName(saved: unknown): string | undefined {
-  if (typeof saved !== "object" || saved === null) return undefined;
-  const name: unknown = Object.hasOwn(saved, savedNameKey)
-    ? Reflect.get(saved, savedNameKey)
-    : undefined;
+  const name = fieldOf(saved, savedNameKey);
   return typeof name === "string" && name !== "" ? name : undefined;
 }
 

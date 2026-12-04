@@ -242,6 +242,24 @@ test("a read that lands after disappear draws nothing", async () => {
   expect(rigged.clock.pending()).toBe(0);
 });
 
+test("a new first copy starts a fresh reading", async () => {
+  const rigged = rig();
+  await rigged.placed(copy);
+  rigged.core.disappear(copyId);
+
+  const appearing = rigged.core.appear(second);
+  await settle();
+  await rigged.core.input(secondId, { kind: "keyDown" });
+  await rigged.core.input(secondId, { kind: "keyUp" });
+
+  expect(labels(rigged).at(-1)).toContain("Reading");
+  expect(rigged.opened).toEqual([]);
+
+  rigged.connector.land(grace);
+  await appearing;
+  expect(labels(rigged).at(-1)).toContain("Grace 0");
+});
+
 test("a read that lands while the copy is shown draws", async () => {
   const rigged = rig();
   const appearing = rigged.core.appear(copy);

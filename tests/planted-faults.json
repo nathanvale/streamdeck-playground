@@ -1179,7 +1179,7 @@
     "edits": [
       {
         "file": "plugin/recipes/person-key.ts",
-        "find": "return text.length <= limit ? text : `${text.slice(0, limit - 1)}\u2026`;",
+        "find": "return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;",
         "replace": "return text;"
       }
     ],
@@ -1554,5 +1554,17 @@
       "argv": ["bun", "scripts/smoke-node.ts"],
       "output": "Timed out waiting for the Person key card"
     }
+  },
+  {
+    "id": "new-first-copy-keeps-the-old-reading",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "    this.#failures = 0;\n    this.reading = { kind: \"unread\" };\n",
+        "replace": "    this.#failures = 0;\n"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
+    "red": ["a new first copy starts a fresh reading"]
   }
 ]
