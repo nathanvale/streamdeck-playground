@@ -42,6 +42,8 @@ A person asks how a control works or how to build one.
 
 ## Decide
 
+- **Put files where the project's recipes zone says.** The fallow `recipes` boundary zone names the Recipe folder; its table test goes in the matching tests folder. In streamdeck-playground that is `plugin/recipes/<name>.ts` and `tests/recipes/<name>.test.ts`; copy the layout of the nearest existing Recipe.
+- **Import only names `deck-kit`'s `index.ts` declares by name.** A Recipe may import only the public zone. A type reached through `export type *` (such as `NoView`) resolves to `contract/` and fails the boundary check. When you need one, add an alias line to `index.ts` (`export type NoView = recipes.NoView;`) in the same change.
 - **Fill every Slot from a piece.** Take the piece from [situations.md](situations.md); an unused gesture Slot returns `{ kind: "none" }` inline until `ignore` lands in `pieces/` (ticket 2). Keep a missing behaviour inline in the Recipe until a second Recipe needs it, then move it into deck-kit's `pieces/` with its situations row in the same change.
 - **Return Intents; do no input or output.** A Recipe or Piece never imports `@elgato/streamdeck`, a runner, a clock or a Connector. Import types and helpers from `deck-kit`, and test fakes (`fakeConnector`, `fakeSurface`, `fakeClock`) from `deck-kit/testing`. Reading, sending, drawing and timing belong to the Deck core.
 - **Write one flat recipe.** A Recipe is one object literal ending `as const satisfies KeyRecipe<Shared, View>` or `DialRecipe<Shared, View>`. Compose pieces one level deep.
