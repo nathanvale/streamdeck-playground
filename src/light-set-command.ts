@@ -1,0 +1,357 @@
+import type { ParsedPath } from "agent-cli-kernel";
+import { changing, commonCauses, station } from "agent-cli-kernel";
+import { stateAddon } from "agent-cli-kernel/addons/state";
+import { noEffects, noInput, stationWords } from "./command-defaults.ts";
+import {
+  brightnessPercent,
+  maxBrightnessPercent,
+  minBrightnessPercent,
+} from "./light-brands.ts";
+import { fetchLightToken, loadLightSetting } from "./light-call.ts";
+import { setRoomLightsBrightness } from "./light-client.ts";
+import { lightCauseTable } from "./light-commands.ts";
+import { lightSetStateRoot } from "./light-setting.ts";
+
+const lightReadIdentity = "streamdeck-playground.light-read";
+const neverCreatableStateRoot = "/dev/null/streamdeck-playground-light-set";
+
+export function lightSetState(
+  environment: Readonly<Record<string, string | undefined>>,
+) {
+  const root = lightSetStateRoot(environment);
+  return {
+    hasStateHome: root !== undefined,
+    addon: stateAddon({
+      root: root ?? neverCreatableStateRoot,
+      report: lightReadIdentity,
+    }),
+  };
+}
+
+const readLightsStep = {
+  kind: "command",
+  command: lightReadIdentity,
+  args: [],
+} as const;
+
+export function buildLightSet(
+  environment: Readonly<Record<string, string | undefined>>,
+  parsePath: (value: string) => ParsedPath,
+  state: ReturnType<typeof lightSetState>,
+) {
+  return changing({
+    identity: "streamdeck-playground.light-set",
+    route: ["light", "set"],
+    summary:
+      "Set the Room lights to an absolute brightness percentage from 1 to 100.",
+    input: {
+      ...noInput,
+      options: [
+        {
+          name: "--brightness",
+          aliases: [],
+          summary: "Absolute brightness percentage from 1 to 100.",
+          required: true,
+          repeatable: false,
+          value: {
+            kind: "integer",
+            minimum: minBrightnessPercent,
+            maximum: maxBrightnessPercent,
+          },
+        },
+      ],
+    },
+    capabilities: { programs: true },
+    effectClass: "external",
+    effects: ["light.turn_on"],
+    ifNoResult: state.addon.descriptor.ifNoResult,
+    heldLockCause: "DOMAIN_LIGHT_SET_HELD",
+    unresolvedCaseCause: "DOMAIN_LIGHT_SET_UNRESOLVED",
+    stations: [
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
+        trigger: "Home Assistant accepted the new brightness percentage.",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+        independentObservable: "streamdeck-playground.light-set:updated",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_SETTING_MISSING",
+        trigger: "No light-dial.json setting file exists under config home.",
+        repairAction:
+          "Create light-dial.json under your config home from fixtures/light-dial.example.json.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Create light-dial.json under XDG_CONFIG_HOME/my-agent-dojo/streamdeck-playground/.",
+          },
+        },
+        independentObservable:
+          "streamdeck-playground.light-set:setting-missing",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_SETTING_INVALID",
+        trigger: "The light-dial.json setting file is malformed.",
+        repairAction:
+          "Fix the invalid field in light-dial.json to match fixtures/light-dial.example.json.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Edit light-dial.json so every field is valid, then run light set again.",
+          },
+        },
+        independentObservable:
+          "streamdeck-playground.light-set:setting-invalid",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_TOKEN_UNAVAILABLE",
+        trigger: "The 1Password token wrapper failed or returned no token.",
+        repairAction:
+          "Check tokenWrapper and tokenReference in light-dial.json and sign in to 1Password.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Verify 1Password token access, then run light set again.",
+          },
+        },
+        independentObservable:
+          "streamdeck-playground.light-set:token-unavailable",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        reachability: "declared-unreachable",
+        unreachableRationale:
+          "The command's input boundary refuses a brightness outside 1 to 100 before the handler runs.",
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_REFUSED",
+        trigger: "The brightness is not an integer from 1 to 100.",
+        repairAction: "Give a brightness that is an integer from 1 to 100.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Run light set again with a brightness from 1 to 100.",
+          },
+        },
+        independentObservable: "streamdeck-playground.light-set:refused",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
+        trigger:
+          "The brightness request was sent and Home Assistant did not confirm it, or the client gave up waiting.",
+        repairAction:
+          "Read the Room lights again with light read, then set the brightness again if the level is not the one wanted.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason:
+              "The brightness request was sent and Home Assistant did not confirm it.",
+            inspect: [
+              readLightsStep,
+              {
+                kind: "instruction",
+                text: "Read the lights again, then set the brightness again if the level is not the one wanted.",
+              },
+            ],
+          },
+        },
+        independentObservable: "streamdeck-playground.light-set:unconfirmed",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_SET_HELD",
+        trigger: "Another light set for these Room lights is running.",
+        repairAction: "Wait for that light set to end, then set again.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "Another light set for these Room lights is running.",
+            inspect: [readLightsStep],
+          },
+        },
+        independentObservable: "streamdeck-playground.light-set:held",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_SET_UNRESOLVED",
+        trigger:
+          "An earlier light set for these Room lights never finished and could not be superseded.",
+        repairAction:
+          "Read the Room lights with light read, then check the level by hand.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason:
+              "An earlier light set for these Room lights never finished.",
+            inspect: [readLightsStep],
+          },
+        },
+        independentObservable: "streamdeck-playground.light-set:unresolved",
+      }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-set",
+        causeCode: "DOMAIN_LIGHT_SET_UNAVAILABLE",
+        trigger: "The light set record cannot take a change.",
+        repairAction:
+          "Set XDG_STATE_HOME or HOME so the light set record has a folder, then set again.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "The light set record cannot take a change.",
+            inspect: [readLightsStep],
+          },
+        },
+        independentObservable: "streamdeck-playground.light-set:unavailable",
+      }),
+    ],
+    run: async (input, context) => {
+      const target = brightnessPercent(input["--brightness"]);
+      if (!target.ok) {
+        return context.result(
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: "DOMAIN_LIGHT_REFUSED",
+          },
+          {
+            message: "Brightness must be an integer from 1 to 100.",
+            data: null,
+            effects: noEffects,
+          },
+        );
+      }
+      const loaded = await loadLightSetting(environment);
+      if (!loaded.ok) {
+        return context.result(
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: loaded.causeCode,
+          },
+          { message: loaded.message, data: null, effects: noEffects },
+        );
+      }
+      if (!state.hasStateHome) {
+        return context.result(
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: "DOMAIN_LIGHT_SET_UNAVAILABLE",
+          },
+          {
+            message: "No state home is set for the light set record.",
+            data: null,
+            effects: noEffects,
+          },
+        );
+      }
+      const prepared = await fetchLightToken(
+        context.programs,
+        loaded.setting,
+        parsePath,
+      );
+      if (!prepared.ok) {
+        return context.result(
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: prepared.causeCode,
+          },
+          { message: prepared.message, data: null, effects: noEffects },
+        );
+      }
+      const { setting, token } = prepared;
+      const lights = setting.roomLights.map((light) => light.value);
+      const sent: {
+        value?: Awaited<ReturnType<typeof setRoomLightsBrightness>>;
+      } = {};
+      const outcome = await state.addon.transaction(
+        context.state,
+        {
+          command: "streamdeck-playground.light-set",
+          scope: {
+            resources: lights.map((key) => ({ resource: "light", key })),
+          },
+          facts: {
+            roomName: setting.roomName,
+            brightnessPercent: target.value.value,
+          },
+          supersedeUnresolved: true,
+        },
+        async (transaction) => {
+          sent.value = await transaction.record(
+            "light.turn_on",
+            () => setRoomLightsBrightness(setting, token, target.value),
+            (result) => Promise.resolve(result.ok),
+          );
+        },
+      );
+      if (outcome.kind !== "ran") {
+        const causeCode =
+          outcome.kind === "held-lock"
+            ? "DOMAIN_LIGHT_SET_HELD"
+            : outcome.kind === "unresolved-case"
+              ? "DOMAIN_LIGHT_SET_UNRESOLVED"
+              : "DOMAIN_LIGHT_SET_UNAVAILABLE";
+        return context.result(
+          { commandIdentity: "streamdeck-playground.light-set", causeCode },
+          {
+            message: `Nothing was set: ${outcome.kind}.`,
+            data: null,
+            effects: noEffects,
+          },
+        );
+      }
+      const result = sent.value;
+      if (outcome.proof.transactionState === "unchanged") {
+        return context.result(
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: "DOMAIN_LIGHT_SET_UNAVAILABLE",
+          },
+          {
+            message: "Nothing was set: the light set record took no change.",
+            data: null,
+            effects: noEffects,
+          },
+        );
+      }
+      if (outcome.proof.transactionState === "completed" && result?.ok) {
+        return context.result(
+          {
+            commandIdentity: "streamdeck-playground.light-set",
+            causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
+          },
+          {
+            message: `Set brightness to ${String(target.value.value)}%.`,
+            data: result.output,
+            transaction: outcome.proof,
+          },
+        );
+      }
+      const how =
+        result?.ok === false && result.kind === "refused"
+          ? "refused the request"
+          : "could not be reached or did not answer in time";
+      return context.result(
+        {
+          commandIdentity: "streamdeck-playground.light-set",
+          causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
+        },
+        {
+          message: `Sent brightness ${String(target.value.value)}% to the Room lights; Home Assistant ${how}, so the outcome is unknown.`,
+          data: null,
+          transaction: outcome.proof,
+        },
+      );
+    },
+  });
+}

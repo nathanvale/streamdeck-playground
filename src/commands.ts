@@ -1,46 +1,25 @@
-import type { CauseTable } from "agent-cli-kernel";
-import { command, commonCauses, station } from "agent-cli-kernel";
+import type { CauseTable, ParsedPath } from "agent-cli-kernel";
+import { command, commonCauses, contractFor, station } from "agent-cli-kernel";
+import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { join } from "node:path";
+import {
+  noEffects,
+  noInput,
+  refusedRow,
+  stationWords,
+  succeeded,
+} from "./command-defaults.ts";
+import { buildLightRead, lightCauses } from "./light-commands.ts";
+import { buildLightSet, lightSetState } from "./light-set-command.ts";
 import { readRoster } from "./people-roster.ts";
 
-const noInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-
-const noEffects = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-
-const succeeded = "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
-
-const refusedRow = {
-  outcome: "refused",
-  transactionState: "unchanged",
-  failureClass: "domain",
-  exitCode: 3,
-  retryable: false,
-  guidance: "next",
-} as const;
-
-export const causes = {
+const causes = {
   ...commonCauses,
   DOMAIN_PEOPLE_ROSTER_FILE_MISSING: refusedRow,
   DOMAIN_PEOPLE_ROSTER_MALFORMED: refusedRow,
+  ...lightCauses,
 } as const satisfies CauseTable;
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
 
 const committedRosterFile = join(
   import.meta.dirname,
@@ -191,4 +170,57 @@ const people = command({
   },
 });
 
-export const commands = [status, people] as const;
+function buildCommands(
+  environment: Readonly<Record<string, string | undefined>>,
+  parsePath: (value: string) => ParsedPath,
+  lightState: ReturnType<typeof lightSetState>,
+) {
+  return [
+    status,
+    people,
+    buildLightRead(environment, parsePath),
+    buildLightSet(environment, parsePath, lightState),
+  ] as const;
+}
+
+const cli = "streamdeck-playground";
+
+export function streamdeckCli(
+  environment: Readonly<Record<string, string | undefined>>,
+  argv: readonly string[],
+) {
+  const boundary: { parsePath?: (value: string) => ParsedPath } = {};
+  const parseExecutable = (value: string): ParsedPath => {
+    if (boundary.parsePath === undefined) {
+      throw new Error("contract-not-initialized");
+    }
+    return boundary.parsePath(value);
+  };
+  const lightState = lightSetState(environment);
+  const contract = contractFor({
+    cli,
+    commands: buildCommands(environment, parseExecutable, lightState),
+    causes,
+    state: lightState.addon.descriptor,
+    installedAddons: ["state", "programs", "diagnostics"],
+  });
+  boundary.parsePath = contract.boundary.path;
+  return {
+    contract,
+    setup: {
+      addons: {
+        programs: programsAddon(),
+        diagnostics: diagnosticsAddon({ cli, environment, argv }),
+      },
+      emergencyRecord: lightState.addon.emergencyRecord,
+    },
+  };
+}
+
+export const commands = buildCommands(
+  {},
+  () => {
+    throw new Error("contract-not-initialized");
+  },
+  lightSetState({}),
+);

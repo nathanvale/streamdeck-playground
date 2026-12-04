@@ -1,16 +1,17 @@
 import type { PeopleFeed } from "../src/people-feed.ts";
+import type { CardFreshness } from "./dial-engine.ts";
 
 export type PersonCard = {
-  name: string;
-  position: string;
-  plan: string;
-  when: string;
+  readonly name: string;
+  readonly position: string;
+  readonly plan: string;
+  readonly when: string;
 };
 
 export function personCard(
   feed: PeopleFeed,
   currentPerson: string | undefined,
-  stale: boolean,
+  freshness: CardFreshness,
 ): PersonCard {
   const position = feed.people.findIndex(
     (person) => person.firstName === currentPerson,
@@ -22,6 +23,6 @@ export function personCard(
       ? `${String(position + 1)}/${String(feed.people.length)}`
       : "0/0",
     plan: person?.plan ?? "",
-    when: stale ? "Offline" : (person?.when ?? ""),
+    when: freshness === "stale" ? "Offline" : (person?.when ?? ""),
   };
 }

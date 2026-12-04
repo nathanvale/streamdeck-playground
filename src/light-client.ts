@@ -1,0 +1,184 @@
+import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
+import {
+  brightnessPercent,
+  maxBrightnessPercent,
+  minBrightnessPercent,
+} from "./light-brands.ts";
+import type { BrightnessPercent } from "./light-brands.ts";
+import type { LightCliOutput } from "./light-output.ts";
+import type { LightDialSetting } from "./light-setting.ts";
+
+type HomeAssistantLightState =
+  | { readonly power: "off" }
+  | { readonly power: "on"; readonly brightness: BrightnessPercent };
+
+type LightClientResult =
+  | { readonly ok: true; readonly output: LightCliOutput }
+  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+
+type TokenFetchResult =
+  | { readonly ok: true; readonly token: string }
+  | { readonly ok: false };
+
+const tokenTimeoutMilliseconds = 10_000;
+const tokenOutputLimitBytes = 4_096;
+const tokenShutdownMilliseconds = 1_000;
+const homeAssistantTimeoutMilliseconds = 5_000;
+
+export async function fetchHomeAssistantToken(
+  programs: ProgramsCapability,
+  setting: LightDialSetting,
+  parsePath: (value: string) => ParsedPath,
+): Promise<TokenFetchResult> {
+  try {
+    const result = await programs.inspect({
+      executable: parsePath(setting.tokenWrapper),
+      args: ["op", "read", setting.tokenReference],
+      timeoutMilliseconds: tokenTimeoutMilliseconds,
+      outputLimitBytes: tokenOutputLimitBytes,
+      shutdownMilliseconds: tokenShutdownMilliseconds,
+    });
+    if (result.exitCode !== 0 || result.outputTruncated) {
+      return { ok: false };
+    }
+    const token = result.stdout.trim();
+    if (token.length === 0) return { ok: false };
+    return { ok: true, token };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function homeAssistantBrightnessToPercent(
+  brightness: number,
+): BrightnessPercent | undefined {
+  if (!Number.isFinite(brightness) || brightness < 0 || brightness > 255) {
+    return undefined;
+  }
+  const rounded = Math.round((brightness / 255) * 100);
+  const clamped = Math.min(
+    maxBrightnessPercent,
+    Math.max(minBrightnessPercent, rounded),
+  );
+  const branded = brightnessPercent(clamped);
+  return branded.ok ? branded.value : undefined;
+}
+
+function parseHomeAssistantLightState(
+  raw: unknown,
+): HomeAssistantLightState | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const state: unknown = Reflect.get(raw, "state");
+  if (state === "off") return { power: "off" };
+  if (state !== "on") return undefined;
+  const attributes: unknown = Reflect.get(raw, "attributes");
+  if (typeof attributes !== "object" || attributes === null) return undefined;
+  const rawBrightness: unknown = Reflect.get(attributes, "brightness");
+  if (typeof rawBrightness !== "number") return undefined;
+  const pct = homeAssistantBrightnessToPercent(rawBrightness);
+  if (pct === undefined) return undefined;
+  return { power: "on", brightness: pct };
+}
+
+function combineRoomLights(
+  roomName: string,
+  states: readonly HomeAssistantLightState[],
+): LightCliOutput {
+  const onLevels: number[] = [];
+  for (const entry of states) {
+    switch (entry.power) {
+      case "off":
+        break;
+      case "on":
+        onLevels.push(entry.brightness.value);
+        break;
+      default: {
+        const unexpected: never = entry satisfies never;
+        throw new Error(`unexpected-power:${String(unexpected)}`);
+      }
+    }
+  }
+  if (onLevels.length === 0) {
+    return { roomName, power: "off" };
+  }
+  let sum = 0;
+  for (const level of onLevels) sum += level;
+  const mean = Math.min(
+    maxBrightnessPercent,
+    Math.max(minBrightnessPercent, Math.round(sum / onLevels.length)),
+  );
+  return { roomName, power: "on", brightnessPercent: mean };
+}
+
+export async function readRoomLights(
+  setting: LightDialSetting,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LightClientResult> {
+  const states: HomeAssistantLightState[] = [];
+  for (const entity of setting.roomLights) {
+    const endpoint = `${setting.homeAssistantUrl}/api/states/${encodeURIComponent(entity.value)}`;
+    let response: Response;
+    try {
+      response = await fetchImpl(endpoint, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(homeAssistantTimeoutMilliseconds),
+      });
+    } catch {
+      return { ok: false, kind: "unreachable" };
+    }
+    if (!response.ok) {
+      return { ok: false, kind: "refused" };
+    }
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      return { ok: false, kind: "refused" };
+    }
+    const parsed = parseHomeAssistantLightState(body);
+    if (parsed === undefined) {
+      return { ok: false, kind: "refused" };
+    }
+    states.push(parsed);
+  }
+  return { ok: true, output: combineRoomLights(setting.roomName, states) };
+}
+
+export async function setRoomLightsBrightness(
+  setting: LightDialSetting,
+  token: string,
+  target: BrightnessPercent,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LightClientResult> {
+  const endpoint = `${setting.homeAssistantUrl}/api/services/light/turn_on`;
+  let response: Response;
+  try {
+    response = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        entity_id: setting.roomLights.map((light) => light.value),
+        brightness_pct: target.value,
+      }),
+      signal: AbortSignal.timeout(homeAssistantTimeoutMilliseconds),
+    });
+  } catch {
+    return { ok: false, kind: "unreachable" };
+  }
+  if (!response.ok) {
+    return { ok: false, kind: "refused" };
+  }
+  return {
+    ok: true,
+    output: {
+      roomName: setting.roomName,
+      power: "on",
+      brightnessPercent: target.value,
+    },
+  };
+}

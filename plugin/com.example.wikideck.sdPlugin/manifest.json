@@ -3,7 +3,7 @@
   "Version": "0.1.0.0",
   "Author": "Example",
   "UUID": "com.example.wikideck",
-  "Description": "People dial fed by the repository CLI.",
+  "Description": "People dial and Light dial fed by the repository CLI.",
   "Icon": "images/wiki-deck",
   "Category": "Wiki Deck",
   "CategoryIcon": "images/people",
@@ -40,6 +40,25 @@
           "Push": "Open note",
           "Rotate": "Change Current person",
           "Touch": "Open note"
+        }
+      }
+    },
+    {
+      "Name": "Light dial",
+      "UUID": "com.example.wikideck.light",
+      "Icon": "images/wiki-deck",
+      "Tooltip": "Turn to brighten or dim the Room lights.",
+      "Controllers": ["Encoder"],
+      "States": [
+        {
+          "Image": "images/wiki-deck",
+          "TitleAlignment": "middle"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/light-card.json",
+        "TriggerDescription": {
+          "Rotate": "Adjust brightness"
         }
       }
     },

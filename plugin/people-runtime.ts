@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import { noteLink, readPeopleFeed } from "../src/people-feed.ts";
 import type { PeopleFeed } from "../src/people-feed.ts";
+import type { ConnectorResult } from "./dial-engine.ts";
 
 const execute = promisify(execFile);
 type Execute = (
@@ -11,10 +12,14 @@ type Execute = (
   options: { timeout: number; maxBuffer: number },
 ) => Promise<{ stdout: string }>;
 
-function readFeedOutput(stdout: string): PeopleFeed {
-  const envelope: unknown = JSON.parse(stdout);
-  if (typeof envelope !== "object" || envelope === null)
-    throw new Error("feed-envelope");
+function readFeedOutput(stdout: string): PeopleFeed | undefined {
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  if (typeof envelope !== "object" || envelope === null) return undefined;
   const result: unknown = Reflect.get(envelope, "result");
   if (
     typeof result !== "object" ||
@@ -22,26 +27,30 @@ function readFeedOutput(stdout: string): PeopleFeed {
     Reflect.get(result, "commandIdentity") !== "streamdeck-playground.people" ||
     Reflect.get(result, "causeCode") !== "SUCCESS_UNCHANGED"
   )
-    throw new Error("feed-result");
-  const feed = readPeopleFeed(Reflect.get(result, "data"));
-  if (feed === undefined) throw new Error("feed-data");
-  return feed;
+    return undefined;
+  return readPeopleFeed(Reflect.get(result, "data"));
 }
 
 export function peopleFeedRunner(
   bunPath: string,
   cliPath: string,
   run: Execute = execute,
-): () => Promise<PeopleFeed> {
+): () => Promise<ConnectorResult<PeopleFeed>> {
   if (!isAbsolute(bunPath) || !isAbsolute(cliPath))
     throw new Error("feed-path");
-  let pending: Promise<PeopleFeed> | undefined;
+  let pending: Promise<ConnectorResult<PeopleFeed>> | undefined;
   return () => {
     pending ??= run(bunPath, ["run", cliPath, "people", "--json"], {
       timeout: 5000,
       maxBuffer: 1048576,
     })
-      .then(({ stdout }) => readFeedOutput(stdout))
+      .then(({ stdout }): ConnectorResult<PeopleFeed> => {
+        const feed = readFeedOutput(stdout);
+        return feed === undefined
+          ? { ok: false, kind: "feed" }
+          : { ok: true, data: feed };
+      })
+      .catch((): ConnectorResult<PeopleFeed> => ({ ok: false, kind: "feed" }))
       .finally(() => {
         pending = undefined;
       });

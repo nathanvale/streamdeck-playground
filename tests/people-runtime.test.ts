@@ -30,7 +30,10 @@ test("the Feed runs the absolute Bun and CLI paths and reads the kernel result d
     },
   ]);
   expect(result).toEqual({
-    people: [{ firstName: "Faye", noteLink: "obsidian://open?file=Faye" }],
+    ok: true,
+    data: {
+      people: [{ firstName: "Faye", noteLink: "obsidian://open?file=Faye" }],
+    },
   });
 });
 
@@ -80,11 +83,16 @@ test.each([
     "/example/src/cli.ts",
     () => Promise.resolve({ stdout }),
   );
-  const error: unknown = await runner().catch((caught: unknown) => caught);
-  expect(error).toBeInstanceOf(Error);
-  expect(error instanceof Error ? error.message : "").toMatch(
-    /feed-|JSON|Unexpected/,
+  expect(await runner()).toEqual({ ok: false, kind: "feed" });
+});
+
+test("a failing Feed process returns a typed feed failure value", async () => {
+  const runner = peopleFeedRunner(
+    "/example/bin/bun",
+    "/example/src/cli.ts",
+    () => Promise.reject(new Error("spawn-failed")),
   );
+  expect(await runner()).toEqual({ ok: false, kind: "feed" });
 });
 
 test("the opener passes the Note link to macOS open as one argument through the fake", async () => {

@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wikiDeckControls } from "../plugin/plugs.ts";
 
-const dialsOnTheOldEngine = new Set(["com.example.wikideck.people"]);
+const dialsOnTheOldEngine = new Set([
+  "com.example.wikideck.people",
+  "com.example.wikideck.light",
+]);
 const controllerOf = { key: "Keypad", dial: "Encoder" } as const;
 
 type ManifestAction = {
