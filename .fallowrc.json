@@ -10,9 +10,20 @@
     "scripts/check-recorded-health-sizes.ts",
     "scripts/fallow-health-at-base-settings.ts"
   ],
+  "ignoreExports": [
+    {
+      "file": "packages/deck-kit/contract/pieces.ts",
+      "exports": ["*"]
+    },
+    {
+      "file": "packages/deck-kit/contract/live-feed.ts",
+      "exports": ["*"]
+    }
+  ],
   "entry": [
     "tests/cli.test.ts",
     "tests/support/loopback-connect-probe.ts",
+    "tests/types/contract.types.ts",
     "plugin/plugin.ts",
     "scripts/build-plugin.ts"
   ],
@@ -30,7 +41,13 @@
     "healthBaseline": "fallow-health-recorded-hits.json"
   },
   "health": {
-    "maxFileLines": 500
+    "maxFileLines": 500,
+    "thresholdOverrides": [
+      {
+        "files": ["packages/deck-kit/tests/deck-core.test.ts"],
+        "maxFileLines": 900
+      }
+    ]
   },
   "rules": {
     "boundary-violation": "error",
@@ -49,7 +66,7 @@
     "invalid-client-export": "off",
     "misplaced-directive": "off",
     "mixed-client-server-barrel": "off",
-    "policy-violation": "off",
+    "policy-violation": "error",
     "private-type-leaks": "off",
     "prop-drilling": "off",
     "re-export-cycle": "error",
@@ -100,6 +117,42 @@
   "boundaries": {
     "zones": [
       {
+        "name": "deck-kit-public",
+        "patterns": ["packages/deck-kit/index.ts"]
+      },
+      {
+        "name": "contract",
+        "patterns": ["packages/deck-kit/contract/**"]
+      },
+      {
+        "name": "core",
+        "patterns": ["packages/deck-kit/core/**"]
+      },
+      {
+        "name": "pieces",
+        "patterns": ["packages/deck-kit/pieces/**"]
+      },
+      {
+        "name": "stream-deck",
+        "patterns": ["packages/deck-kit/stream-deck/**"]
+      },
+      {
+        "name": "testing",
+        "patterns": ["packages/deck-kit/testing/**"]
+      },
+      {
+        "name": "recipes",
+        "patterns": ["plugin/recipes/**"]
+      },
+      {
+        "name": "tests",
+        "patterns": ["tests/**"]
+      },
+      {
+        "name": "scripts",
+        "patterns": ["scripts/**"]
+      },
+      {
         "name": "plugin",
         "patterns": ["plugin/**"]
       },
@@ -148,17 +201,77 @@
       },
       {
         "from": "plugin",
-        "allow": ["plugin", "flat"]
+        "allow": ["plugin", "flat", "deck-kit-public", "recipes"],
+        "allowTypeOnly": ["contract"]
+      },
+      {
+        "from": "recipes",
+        "allow": ["deck-kit-public"]
+      },
+      {
+        "from": "tests",
+        "allow": [
+          "tests",
+          "scripts",
+          "plugin",
+          "recipes",
+          "entry",
+          "rules",
+          "shared",
+          "subject",
+          "flat",
+          "deck-kit-public",
+          "testing"
+        ],
+        "allowTypeOnly": ["contract"]
+      },
+      {
+        "from": "scripts",
+        "allow": [
+          "scripts",
+          "plugin",
+          "recipes",
+          "entry",
+          "rules",
+          "shared",
+          "subject",
+          "flat",
+          "deck-kit-public"
+        ]
+      },
+      {
+        "from": "core",
+        "allow": ["core", "contract"]
+      },
+      {
+        "from": "pieces",
+        "allow": ["pieces", "contract"]
+      },
+      {
+        "from": "contract",
+        "allow": ["contract"]
+      },
+      {
+        "from": "stream-deck",
+        "allow": ["stream-deck", "contract", "core"]
+      },
+      {
+        "from": "testing",
+        "allow": ["testing", "contract"]
+      },
+      {
+        "from": "deck-kit-public",
+        "allow": ["contract", "core", "pieces", "stream-deck"]
       }
     ],
     "coverage": {
       "requireAllFiles": true,
       "allowUnmatched": [
-        "tests/**",
         "config/**",
         "eslint.config.mjs",
-        "scripts/**"
+        "packages/deck-kit/tests/**"
       ]
     }
-  }
+  },
+  "rulePacks": ["fallow-deck-kit-rules.json"]
 }

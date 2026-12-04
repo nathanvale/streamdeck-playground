@@ -61,6 +61,18 @@
           "Rotate": "Adjust brightness"
         }
       }
+    },
+    {
+      "Name": "Person key",
+      "UUID": "com.example.wikideck.person-key",
+      "Icon": "images/people",
+      "Tooltip": "Shows one person's first name and next plan. Press to open their note. Hold to move to the next person.",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "images/people"
+        }
+      ]
     }
   ]
 }

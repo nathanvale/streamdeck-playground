@@ -4,7 +4,8 @@
     "src/**/*.ts",
     "tests/**/*.ts",
     "scripts/**/*.ts",
-    "plugin/**/*.ts"
+    "plugin/**/*.ts",
+    "packages/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }

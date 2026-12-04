@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.4",
+  "workspaces": [
+    ".",
+    "packages/*"
+  ],
   "scripts": {
     "start": "bun run src/cli.ts",
-    "check": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && bun run test && bun run --silent quality:fallow",
+    "check": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && bun run test && bun run --silent quality:fallow && bun run smoke:node",
     "build:bundles": "bun scripts/build-bundles.ts",
     "check:bundles": "bun scripts/build-bundles.ts --check",
     "regenerate": "bun run build:bundles",
@@ -19,12 +23,15 @@
     "lint": "eslint . --max-warnings 0",
     "format:check": "biome format .",
     "format": "biome format --write .",
+    "smoke:node": "bun scripts/smoke-node.ts",
+    "replay:faults": "bun scripts/replay-planted-faults.ts",
     "build:plugin": "bun scripts/build-plugin.ts",
     "validate:plugin": "streamdeck validate dist/com.example.wikideck.sdPlugin"
   },
   "dependencies": {
     "@elgato/streamdeck": "3.0.7",
-    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#64e0faa68197d701c36444dc10335408684e6514"
+    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#64e0faa68197d701c36444dc10335408684e6514",
+    "deck-kit": "workspace:*"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",

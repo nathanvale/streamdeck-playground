@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "deck-kit",
+  "description": "Import walls and test bans for the deck-kit package.",
+  "rules": [
+    {
+      "id": "sdk-only-in-adapter",
+      "kind": "banned-import",
+      "specifiers": ["@elgato/streamdeck"],
+      "files": ["packages/deck-kit/**"],
+      "exclude": ["packages/deck-kit/stream-deck/**"],
+      "message": "Only packages/deck-kit/stream-deck/sdk-adapter.ts imports the Stream Deck SDK. Repair: ask the adapter through the Surface or the ports.",
+      "severity": "error"
+    },
+    {
+      "id": "deck-kit-by-index-only",
+      "kind": "banned-import",
+      "specifiers": [
+        "deck-kit/core",
+        "deck-kit/contract",
+        "deck-kit/pieces",
+        "deck-kit/stream-deck"
+      ],
+      "exclude": ["packages/deck-kit/**"],
+      "message": "Import deck-kit only as \"deck-kit\" (or \"deck-kit/testing\" in tests). Repair: import from the package index.",
+      "severity": "error"
+    },
+    {
+      "id": "no-path-into-deck-kit",
+      "kind": "banned-import",
+      "specifiers": [
+        "../packages/deck-kit",
+        "../../packages/deck-kit",
+        "../../../packages/deck-kit"
+      ],
+      "exclude": ["packages/deck-kit/**"],
+      "message": "Reach deck-kit only through its package index. Repair: import from \"deck-kit\" (or \"deck-kit/testing\" in tests) instead of a relative path into packages/deck-kit.",
+      "severity": "error"
+    },
+    {
+      "id": "no-module-mock-or-fake-timers",
+      "kind": "banned-call",
+      "callees": [
+        "mock.module",
+        "jest.useFakeTimers",
+        "vi.useFakeTimers",
+        "useFakeTimers"
+      ],
+      "files": ["packages/deck-kit/tests/**"],
+      "message": "Tests inject fakeClock and the deck-kit/testing fakes. Repair: pass the fake through the port instead of mocking a module or the timers.",
+      "severity": "error"
+    }
+  ]
+}

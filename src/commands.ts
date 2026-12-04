@@ -1,5 +1,6 @@
 import type { CauseTable, ParsedPath } from "agent-cli-kernel";
 import { command, commonCauses, contractFor, station } from "agent-cli-kernel";
+import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { join } from "node:path";
 import {
@@ -54,6 +55,7 @@ const people = command({
     "Print the People roster as Feed JSON, soonest Next time first, then people with no Next time by first name.",
   input: {
     ...noInput,
+    deadlineSupported: true,
     options: [
       {
         name: "--roster-file",
@@ -72,7 +74,7 @@ const people = command({
       },
     ],
   },
-  capabilities: {},
+  capabilities: { diagnostics: true },
   stations: [
     station(causes, {
       ...stationWords,
@@ -116,8 +118,12 @@ const people = command({
   ],
   run: async (input, context) => {
     const path = input["--roster-file"] ?? committedRosterFile;
+    context.diagnostics.record("people.start", {
+      source: input["--roster-file"] === undefined ? "committed" : "given",
+    });
     const file = Bun.file(path);
-    if (!(await file.exists()))
+    if (!(await file.exists())) {
+      context.diagnostics.record("people.roster", { found: false }, "warning");
       return context.result(
         {
           commandIdentity: "streamdeck-playground.people",
@@ -129,8 +135,14 @@ const people = command({
           effects: noEffects,
         },
       );
+    }
     const reading = readRoster(await file.text());
-    if (reading.kind === "malformed")
+    if (reading.kind === "malformed") {
+      context.diagnostics.record(
+        "people.roster",
+        { found: true, wellFormed: false },
+        "warning",
+      );
       return context.result(
         {
           commandIdentity: "streamdeck-playground.people",
@@ -138,6 +150,12 @@ const people = command({
         },
         { message: reading.reason, data: null, effects: noEffects },
       );
+    }
+    context.diagnostics.record("people.roster", {
+      found: true,
+      wellFormed: true,
+      count: reading.feed.people.length,
+    });
     return context.result(
       {
         commandIdentity: "streamdeck-playground.people",
@@ -165,8 +183,11 @@ function buildCommands(
   ] as const;
 }
 
+const cli = "streamdeck-playground";
+
 export function streamdeckCli(
   environment: Readonly<Record<string, string | undefined>>,
+  argv: readonly string[],
 ) {
   const boundary: { parsePath?: (value: string) => ParsedPath } = {};
   const parseExecutable = (value: string): ParsedPath => {
@@ -177,17 +198,20 @@ export function streamdeckCli(
   };
   const lightState = lightSetState(environment);
   const contract = contractFor({
-    cli: "streamdeck-playground",
+    cli,
     commands: buildCommands(environment, parseExecutable, lightState),
     causes,
     state: lightState.addon.descriptor,
-    installedAddons: ["state", "programs"],
+    installedAddons: ["state", "programs", "diagnostics"],
   });
   boundary.parsePath = contract.boundary.path;
   return {
     contract,
     setup: {
-      addons: { programs: programsAddon() },
+      addons: {
+        programs: programsAddon(),
+        diagnostics: diagnosticsAddon({ cli, environment, argv }),
+      },
       emergencyRecord: lightState.addon.emergencyRecord,
     },
   };

@@ -1,0 +1,178 @@
+import { expect, test } from "bun:test";
+import {
+  causeCode,
+  connectorId,
+  controlId,
+  diagnosticsKey,
+  logTime,
+  milliseconds,
+  parseDeckLogLine,
+  valueOrThrow,
+} from "../index.ts";
+import type {
+  CallTrace,
+  ConnectorErrorKind,
+  DeckLog,
+  DeckLogLine,
+} from "../index.ts";
+import { formatDeckLogLine } from "../core/deck-log-line.ts";
+import { seeded } from "./support/random.ts";
+import type { Random } from "./support/random.ts";
+
+function sdkLine(
+  line: DeckLogLine,
+  sdkTime = "2026-12-04T03:04:05.678Z",
+): string {
+  return `${sdkTime} ${"INFO".padEnd(5)} deck: ${formatDeckLogLine(line)}`;
+}
+
+function lineOf(entry: DeckLog): DeckLogLine {
+  return { at: valueOrThrow(logTime("2026-12-04T03:04:05.000Z")), entry };
+}
+
+const errorKinds: ReadonlyArray<ConnectorErrorKind> = [
+  "feed",
+  "setting",
+  "token",
+  "unreachable",
+  "deadline",
+  "refused",
+];
+
+function traceFrom(random: Random): CallTrace {
+  const code = valueOrThrow(
+    causeCode(
+      random.pick([
+        "SUCCESS_UNCHANGED",
+        "DOMAIN_DEADLINE_UNCHANGED",
+        "USAGE_INVALID_INVOCATION",
+      ]),
+    ),
+  );
+  switch (random.below(3)) {
+    case 0:
+      return {
+        kind: "recorded",
+        causeCode: code,
+        diagnostics: valueOrThrow(
+          diagnosticsKey(`/state/run-${String(random.below(100000))}.jsonl`),
+        ),
+      };
+    case 1:
+      return {
+        kind: "unrecorded",
+        causeCode: code,
+        why: random.pick(["beforeHandler", "noFile", "unavailable"] as const),
+      };
+    default:
+      return {
+        kind: "noAnswer",
+        why: random.pick(["timeout", "noEnvelope", "rejected"] as const),
+      };
+  }
+}
+
+function entryFrom(random: Random): DeckLog {
+  const connector = valueOrThrow(
+    connectorId(`connector-${String(random.below(50))}`),
+  );
+  const control = valueOrThrow(
+    controlId(`control-${String(random.below(50))}`),
+  );
+  const took = valueOrThrow(milliseconds(random.below(5000)));
+  const errorKind = random.pick(errorKinds);
+  const trace = traceFrom(random);
+  const entries: ReadonlyArray<DeckLog> = [
+    { kind: "readLanded", connector, took },
+    { kind: "readFailed", connector, took, errorKind, trace },
+    { kind: "sendLanded", connector, control, took },
+    { kind: "sendRefused", connector, control, took, errorKind, trace },
+    { kind: "sendUnknown", connector, control, took, trace },
+    { kind: "wentStale", connector },
+    { kind: "wentFresh", connector },
+    {
+      kind: "surfaceFailed",
+      control,
+      failed: random.pick(["display", "save", "open", "jump"] as const),
+    },
+    { kind: "unknownControl", control },
+    {
+      kind: "eventIgnored",
+      event: random.pick([
+        "systemWoke",
+        "deviceConnected",
+        "deviceDisconnected",
+      ] as const),
+    },
+    {
+      kind: "caught",
+      where: random.pick(["schedule", "appear", "input"] as const),
+    },
+  ];
+  return random.pick(entries);
+}
+
+test("a Deck log line round-trips through the SDK prefix", () => {
+  const sent = lineOf({
+    kind: "readFailed",
+    connector: valueOrThrow(connectorId("people")),
+    took: valueOrThrow(milliseconds(120)),
+    errorKind: "deadline",
+    trace: {
+      kind: "recorded",
+      causeCode: valueOrThrow(causeCode("DOMAIN_DEADLINE_UNCHANGED")),
+      diagnostics: valueOrThrow(diagnosticsKey("/state/run-0001.jsonl")),
+    },
+  });
+
+  const received = parseDeckLogLine(sdkLine(sent));
+
+  expect(received).toEqual({ ok: true, value: sent });
+});
+
+test("every kind of Deck log entry round-trips through the SDK prefix", () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 400; seed += 1) {
+    const sent = lineOf(entryFrom(seeded(seed)));
+    seen.add(sent.entry.kind);
+
+    expect(parseDeckLogLine(sdkLine(sent))).toEqual({ ok: true, value: sent });
+  }
+
+  expect(seen.size).toBe(11);
+});
+
+test("a line without the marker is not a Deck log", () => {
+  expect(
+    parseDeckLogLine('2026-12-04T03:04:05.678Z INFO  people: {"count":3}'),
+  ).toEqual({ ok: false, reason: "not-deck-log" });
+});
+
+test("a line with the marker and a broken payload is an invalid Deck log", () => {
+  expect(
+    parseDeckLogLine(
+      "2026-12-04T03:04:05.678Z INFO  deck: deck-log/1 {not json",
+    ),
+  ).toEqual({ ok: false, reason: "invalid-deck-log" });
+});
+
+test("a Deck log with an unknown kind, a bad time or a bad field is invalid", () => {
+  const good = JSON.stringify(
+    lineOf({
+      kind: "wentStale",
+      connector: valueOrThrow(connectorId("people")),
+    }),
+  );
+  const broken = [
+    good.replace("wentStale", "wentSideways"),
+    good.replace("2026-12-04T03:04:05.000Z", "yesterday"),
+    good.replace('"people"', "7"),
+    '{"at":"2026-12-04T03:04:05.000Z"}',
+  ];
+
+  for (const payload of broken)
+    expect(parseDeckLogLine(`deck: deck-log/1 ${payload}`)).toEqual({
+      ok: false,
+      reason: "invalid-deck-log",
+    });
+});
