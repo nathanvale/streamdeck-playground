@@ -176,7 +176,8 @@ export function buildLightSet(
         ...stationWords,
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
-        trigger: "Home Assistant accepted the new brightness percentage.",
+        trigger:
+          "Home Assistant accepted the requested brightness, on, or off change.",
         repairAction: null,
         guidance: { next: { kind: "done" } },
         independentObservable: "streamdeck-playground.light-set:updated",
@@ -250,19 +251,19 @@ export function buildLightSet(
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
         trigger:
-          "The brightness request was sent and Home Assistant did not confirm it, or the client gave up waiting.",
+          "The brightness, on, or off request was sent and Home Assistant did not confirm it, or the client gave up waiting.",
         repairAction:
-          "Read the Room lights again with light read, then set the brightness again if the level is not the one wanted.",
+          "Read the Room lights again with light read, then run light set again if they are not on, off, or at the level wanted.",
         guidance: {
           handoff: {
             owner: "human",
             reason:
-              "The brightness request was sent and Home Assistant did not confirm it.",
+              "The brightness, on, or off request was sent and Home Assistant did not confirm it.",
             inspect: [
               readLightsStep,
               {
                 kind: "instruction",
-                text: "Read the lights again, then set the brightness again if the level is not the one wanted.",
+                text: "Read the lights again, then run light set again if they are not on, off, or at the level wanted.",
               },
             ],
           },
