@@ -1,14 +1,8 @@
 import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  watch,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   stopProcess,
   testRunFolderVariable,
@@ -17,6 +11,9 @@ import {
 import { testFolder } from "./support/test-folder.ts";
 
 const root = resolve(import.meta.dir, "..");
+const readyMarker = "probe-ready";
+const readyDeadlineMilliseconds = 3_000;
+const stderrTailLimit = 1_024;
 const unguardedVariables = new Set([
   testRunFolderVariable,
   testRunProcessVariable,
@@ -97,41 +94,109 @@ test("a plain bun test run that calls process exit leaves no xdg-state folder in
   expect(readdirSync(temp)).toEqual(before);
 });
 
-function waitForReady(
-  folder: string,
-  name: string,
-  child: ChildProcess,
-): Promise<void> {
-  const readyPath = join(folder, name);
+function appendTail(current: string, chunk: string, limit: number): string {
+  const combined = current + chunk;
+  return combined.length <= limit ? combined : combined.slice(-limit);
+}
+
+function formatFailure(
+  reason: string,
+  exitCode: number | null,
+  signal: NodeJS.Signals | null,
+  stderrTail: string,
+): string {
+  const tail = stderrTail.trim();
+  const details = [
+    `exit=${String(exitCode)}`,
+    `signal=${String(signal)}`,
+    `stderr=${tail === "" ? "(empty)" : tail}`,
+  ];
+  return `${reason} (${details.join(", ")})`;
+}
+
+function waitForReady(child: ChildProcess, marker: string): Promise<void> {
   return new Promise<void>((resolveReady, rejectReady) => {
-    const onClose = () => {
-      watcher.close();
-      rejectReady(new Error("The probe exited before signalling readiness."));
-    };
-    const finish = () => {
+    let settled = false;
+    let seen = "";
+    let stderrTail = "";
+    const seenLimit = Math.max(stderrTailLimit, marker.length * 2);
+
+    const release = () => {
+      clearTimeout(deadline);
       child.off("close", onClose);
-      watcher.close();
+      child.off("error", onError);
+      child.stdout?.off("data", onStdout);
+      child.stderr?.off("data", onStderr);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
+
+    const fail = (
+      reason: string,
+      exitCode: number | null,
+      signal: NodeJS.Signals | null,
+    ) => {
+      if (settled) return;
+      settled = true;
+      release();
+      rejectReady(
+        new Error(formatFailure(reason, exitCode, signal, stderrTail)),
+      );
+    };
+
+    const accept = (text: string) => {
+      seen = appendTail(seen, text, seenLimit);
+      if (!seen.includes(marker) || settled) return;
+      settled = true;
+      release();
       resolveReady();
     };
-    const watcher = watch(folder, () => {
-      if (existsSync(readyPath)) finish();
-    });
+
+    const onStdout = (chunk: Buffer) => {
+      accept(chunk.toString("utf8"));
+    };
+
+    const onStderr = (chunk: Buffer) => {
+      const text = chunk.toString("utf8");
+      stderrTail = appendTail(stderrTail, text, stderrTailLimit);
+      accept(text);
+    };
+
+    const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
+      fail("The probe exited before signalling readiness.", code, signal);
+    };
+
+    const onError = (error: Error) => {
+      fail(
+        `The probe failed to start: ${error.message}`,
+        child.exitCode,
+        child.signalCode,
+      );
+    };
+
+    const deadline = setTimeout(() => {
+      fail(
+        `The probe did not signal readiness within ${readyDeadlineMilliseconds} ms.`,
+        child.exitCode,
+        child.signalCode,
+      );
+    }, readyDeadlineMilliseconds);
+
+    child.stdout?.on("data", onStdout);
+    child.stderr?.on("data", onStderr);
     child.once("close", onClose);
-    if (existsSync(readyPath)) finish();
+    child.once("error", onError);
   });
 }
 
 test("a plain bun test run stopped by SIGTERM leaves no xdg-state folder in the temp folder", async () => {
   const temp = testFolder("test-run-folder-");
-  const readyName = "probe-ready";
   const probe = probeIn(
     temp,
     [
       'import { test } from "bun:test";',
-      'import { writeFileSync } from "node:fs";',
-      'import { join } from "node:path";',
       'test("probe", async () => {',
-      `  writeFileSync(join(import.meta.dir, ${JSON.stringify(readyName)}), "");`,
+      `  process.stderr.write(${JSON.stringify(`${readyMarker}\n`)});`,
       "  await new Promise(() => {});",
       "}, 600000);",
       "",
@@ -142,10 +207,18 @@ test("a plain bun test run stopped by SIGTERM leaves no xdg-state folder in the 
     cwd: root,
     detached: true,
     env: childEnvironment(temp),
-    stdio: ["ignore", "ignore", "ignore"],
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  const closed = new Promise<void>((done) => child.once("close", () => done()));
-  const ready = waitForReady(dirname(probe), readyName, child);
+  const closed = new Promise<void>((done) => {
+    const finish = () => {
+      child.off("close", finish);
+      child.off("error", finish);
+      done();
+    };
+    child.once("close", finish);
+    child.once("error", finish);
+  });
+  const ready = waitForReady(child, readyMarker);
 
   try {
     await ready;
