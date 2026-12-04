@@ -22,7 +22,7 @@ type EnvelopeReading =
   | { readonly kind: "answered"; readonly answer: EnvelopeAnswer }
   | { readonly kind: "noAnswer"; readonly trace: NoAnswerTrace };
 
-export type EnvelopeRead =
+type EnvelopeRead =
   | { readonly ok: true; readonly data: unknown; readonly trace: AnsweredTrace }
   | {
       readonly ok: false;

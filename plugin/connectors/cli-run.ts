@@ -24,7 +24,7 @@ function outcomeOfError(error: unknown): CliOutcome {
 
 export type CliRun = (args: ReadonlyArray<string>) => Promise<CliOutcome>;
 
-export type CliRunPlace = {
+type CliRunPlace = {
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
 };

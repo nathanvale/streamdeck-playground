@@ -1,6 +1,6 @@
 import type { Milliseconds } from "../contract/brands.ts";
 
-export type KeyRelease = "press" | "hold";
+type KeyRelease = "press" | "hold";
 
 export class KeyEngine {
   readonly #holdAfter: Milliseconds;

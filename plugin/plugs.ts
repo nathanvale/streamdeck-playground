@@ -4,7 +4,7 @@ import type { CliRun } from "./connectors/cli-run.ts";
 import { personKeyConnector } from "./connectors/people.ts";
 import { personKey, personKeyId } from "./recipes/person-key.ts";
 
-export type WikiDeckControl = {
+type WikiDeckControl = {
   readonly id: ControlId;
   readonly kind: "key" | "dial";
   readonly plug: (run: CliRun) => Plug;
