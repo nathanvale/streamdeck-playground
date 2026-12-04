@@ -1,0 +1,8 @@
+{
+  "author": "Nathan Vale",
+  "description": "Composable Stream Deck controls and the deck-design skill.",
+  "license": "MIT",
+  "name": "deck-kit",
+  "skills": ["./skills/deck-design"],
+  "version": "0.0.0"
+}
