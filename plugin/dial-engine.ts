@@ -2,6 +2,7 @@ import { milliseconds } from "./brands.ts";
 import type { ActionId, Clicks, Milliseconds } from "./brands.ts";
 import {
   assertNever,
+  nextSendOnGatherDue,
   nextSendOnGatheredTurn,
   nextSendOnImmediateTurn,
   shownState,
@@ -67,6 +68,7 @@ export type Connector<State, Card, Data = State> = {
   readonly onRead?: (data: Data) => void;
   readonly onReadFailure?: (kind: ConnectorErrorKind) => void;
   readonly turn: (state: State, delta: Clicks) => TurnResult<State>;
+  readonly pressTarget?: (state: State) => TurnResult<State>;
   readonly send?: (target: State) => Promise<ConnectorResult<State>>;
   readonly sendGathering?: SendGathering;
   readonly press: (state: State) => Promise<void>;
@@ -147,50 +149,78 @@ export class DialEngine<State, Card, Data = State> {
     this.#copies.delete(id);
   }
 
-  async turn(id: ActionId, delta: Clicks): Promise<void> {
-    const copy = this.#copies.get(id);
-    if (!copy) return;
-    const shown = shownState(copy.reading);
-    if (shown.kind === "unread") return;
-    const turned = this.#connector.turn(shown.state, delta);
-    switch (turned.kind) {
-      case "unchanged":
-        return;
-      case "changed":
-        break;
-      default:
-        return assertNever(turned satisfies never);
+  turn(id: ActionId, delta: Clicks): Promise<void> {
+    const ready = this.#readShownCopy(id);
+    if (ready === undefined) return Promise.resolve();
+    return this.#applyTurnResult(
+      ready.copy,
+      this.#connector.turn(ready.state, delta),
+      "gathered",
+    );
+  }
+
+  dialPress(id: ActionId): Promise<void> {
+    const ready = this.#readShownCopy(id);
+    if (ready === undefined) return Promise.resolve();
+    const pressTarget = this.#connector.pressTarget;
+    if (pressTarget !== undefined) {
+      return this.#applyTurnResult(
+        ready.copy,
+        pressTarget(ready.state),
+        "immediate",
+      );
     }
+    return this.#connector.press(ready.state);
+  }
+
+  #applyTurnResult(
+    copy: DialCopy<State, Card>,
+    result: TurnResult<State>,
+    mode: "gathered" | "immediate",
+  ): Promise<void> {
+    switch (result.kind) {
+      case "unchanged":
+        return Promise.resolve();
+      case "changed":
+        return this.#applyTarget(copy, result.next, mode);
+      default:
+        return assertNever(result satisfies never);
+    }
+  }
+
+  async #applyTarget(
+    copy: DialCopy<State, Card>,
+    next: State,
+    mode: "gathered" | "immediate",
+  ): Promise<void> {
     if (copy.reading.kind === "unread") return;
     const send = this.#connector.send;
     if (send === undefined) {
-      copy.reading = {
-        kind: "read",
-        real: turned.next,
-        send: { kind: "idle" },
-      };
+      copy.reading = { kind: "read", real: next, send: { kind: "idle" } };
       await this.#render(copy);
       return;
     }
-    const startFlush = this.#enqueueSend(copy, turned.next, send);
+    const startFlush = this.#enqueueSend(copy, next, send, mode);
     await this.#render(copy);
     if (startFlush) void this.#flushSend(copy, send);
   }
 
-  async dialPress(id: ActionId): Promise<void> {
-    const copy = this.#copies.get(id);
-    if (!copy) return;
-    const shown = shownState(copy.reading);
-    if (shown.kind === "unread") return;
-    await this.#connector.press(shown.state);
+  async stripTap(id: ActionId, kind: TapKind): Promise<void> {
+    const ready = this.#readShownCopy(id);
+    if (ready === undefined) return;
+    await this.#connector.tap(ready.state, kind);
   }
 
-  async stripTap(id: ActionId, kind: TapKind): Promise<void> {
+  #readShownCopy(
+    id: ActionId,
+  ):
+    | { readonly copy: DialCopy<State, Card>; readonly state: State }
+    | undefined {
     const copy = this.#copies.get(id);
-    if (!copy) return;
+    if (!copy) return undefined;
     const shown = shownState(copy.reading);
-    if (shown.kind === "unread") return;
-    await this.#connector.tap(shown.state, kind);
+    if (shown.kind === "unread") return undefined;
+    return { copy, state: shown.state };
   }
 
   #active(copy: DialCopy<State, Card>): boolean {
@@ -244,42 +274,21 @@ export class DialEngine<State, Card, Data = State> {
     this.#cancelGatherTimers(copy);
     const current = copy.reading;
     if (current.kind === "unread") return Promise.resolve();
-    switch (current.send.kind) {
-      case "gathering":
-        copy.reading = {
-          kind: "read",
-          real: current.real,
-          send: { kind: "sending", inFlight: current.send.pending },
-        };
-        void this.#flushSend(copy, send);
-        return Promise.resolve();
-      case "queued-gathering":
-        copy.reading = {
-          kind: "read",
-          real: current.real,
-          send: {
-            kind: "queued-ready",
-            inFlight: current.send.inFlight,
-            queued: current.send.queued,
-          },
-        };
-        return Promise.resolve();
-      case "idle":
-      case "sending":
-      case "queued-ready":
-        return Promise.resolve();
-      default:
-        return assertNever(current.send satisfies never);
-    }
+    const effect = nextSendOnGatherDue(current.send);
+    if (effect.kind === "noop") return Promise.resolve();
+    copy.reading = { kind: "read", real: current.real, send: effect.send };
+    if (effect.kind === "flush") void this.#flushSend(copy, send);
+    return Promise.resolve();
   }
 
   #enqueueSend(
     copy: DialCopy<State, Card>,
     next: State,
     sendFn: (target: State) => Promise<ConnectorResult<State>>,
+    mode: "gathered" | "immediate",
   ): boolean {
     if (copy.reading.kind === "unread") return false;
-    const timing = this.#gatherTiming();
+    const timing = mode === "immediate" ? undefined : this.#gatherTiming();
     const effect =
       timing === undefined
         ? nextSendOnImmediateTurn(copy.reading.send, next)

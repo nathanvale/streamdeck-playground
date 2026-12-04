@@ -143,3 +143,35 @@ export function nextSendOnGatheredTurn<State>(
       return assertNever(current satisfies never);
   }
 }
+
+type GatherDueEffect<State> =
+  | { readonly kind: "noop" }
+  | { readonly kind: "flush"; readonly send: SendProgress<State> }
+  | { readonly kind: "queue"; readonly send: SendProgress<State> };
+
+export function nextSendOnGatherDue<State>(
+  current: SendProgress<State>,
+): GatherDueEffect<State> {
+  switch (current.kind) {
+    case "gathering":
+      return {
+        kind: "flush",
+        send: { kind: "sending", inFlight: current.pending },
+      };
+    case "queued-gathering":
+      return {
+        kind: "queue",
+        send: {
+          kind: "queued-ready",
+          inFlight: current.inFlight,
+          queued: current.queued,
+        },
+      };
+    case "idle":
+    case "sending":
+    case "queued-ready":
+      return { kind: "noop" };
+    default:
+      return assertNever(current satisfies never);
+  }
+}

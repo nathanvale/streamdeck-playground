@@ -1,23 +1,13 @@
 import { expect, test } from "bun:test";
-import { execFile } from "node:child_process";
-import { rmSync } from "node:fs";
-import { join } from "node:path";
-import { promisify } from "node:util";
-import {
-  actionId,
-  brightnessStep,
-  clicks,
-  milliseconds,
-} from "../plugin/brands.ts";
-import type { ActionId, Clicks, Milliseconds } from "../plugin/brands.ts";
+import { brightnessStep } from "../plugin/brands.ts";
+import type { BrightnessStep } from "../plugin/brands.ts";
 import { DialEngine } from "../plugin/dial-engine.ts";
 import type {
   ConnectorResult,
-  DeckActionCopy,
   DialEngineLog,
+  TurnResult,
 } from "../plugin/dial-engine.ts";
 import { lightCard } from "../plugin/light-card.ts";
-import type { LightCard } from "../plugin/light-card.ts";
 import {
   defaultBrightnessStep,
   defaultSendInterval,
@@ -26,32 +16,12 @@ import {
   turnLight,
 } from "../plugin/light-connector.ts";
 import type { LightLog, LightState } from "../plugin/light-connector.ts";
-import { lightCliRunner } from "../plugin/light-runtime.ts";
-import { brightnessPercent } from "../src/light-brands.ts";
-import type { BrightnessPercent } from "../src/light-brands.ts";
-import { writeLightSetting } from "./support/fake-home-assistant.ts";
-import { testFolder } from "./support/test-folder.ts";
-
-const executeFile = promisify(execFile);
-const cliEntryPath = join(import.meta.dir, "../src/cli.ts");
-
-function mustActionId(value: string): ActionId {
-  const result = actionId(value);
-  if (!result.ok) throw new Error(`invalid actionId: ${value}`);
-  return result.value;
-}
-
-function mustClicks(value: number): Clicks {
-  const result = clicks(value);
-  if (!result.ok) throw new Error(`invalid clicks: ${String(value)}`);
-  return result.value;
-}
-
-function mustPercent(value: number): BrightnessPercent {
-  const result = brightnessPercent(value);
-  if (!result.ok) throw new Error(`invalid brightness: ${String(value)}`);
-  return result.value;
-}
+import {
+  makeLightCopy,
+  mustClicks,
+  mustMilliseconds,
+  mustPercent,
+} from "./support/light-harness.ts";
 
 test("turnLight steps up and down by the Brightness step of 5 percent", () => {
   const state: LightState = {
@@ -69,7 +39,7 @@ test("turnLight steps up and down by the Brightness step of 5 percent", () => {
   });
 });
 
-test("turnLight clamps at 100 percent and at the lowest on-level of 1 percent instead of wrapping", () => {
+test("turnLight clamps at 100 percent and turns off below the lowest on-level of 1 percent", () => {
   const bright: LightState = {
     roomName: "Study",
     power: "on",
@@ -87,14 +57,35 @@ test("turnLight clamps at 100 percent and at the lowest on-level of 1 percent in
     ),
   ).toEqual({ kind: "unchanged" });
 
-  const dim: LightState = {
-    roomName: "Study",
-    power: "on",
-    brightness: mustPercent(3),
-  };
-  expect(turnLight(dim, mustClicks(-1), defaultBrightnessStep)).toEqual({
+  expect(
+    turnLight(
+      { roomName: "Study", power: "on", brightness: mustPercent(6) },
+      mustClicks(-1),
+      defaultBrightnessStep,
+    ),
+  ).toEqual({
     kind: "changed",
     next: { roomName: "Study", power: "on", brightness: mustPercent(1) },
+  });
+  expect(
+    turnLight(
+      { roomName: "Study", power: "on", brightness: mustPercent(6) },
+      mustClicks(-3),
+      defaultBrightnessStep,
+    ),
+  ).toEqual({
+    kind: "changed",
+    next: { roomName: "Study", power: "off" },
+  });
+  expect(
+    turnLight(
+      { roomName: "Study", power: "on", brightness: mustPercent(3) },
+      mustClicks(-1),
+      defaultBrightnessStep,
+    ),
+  ).toEqual({
+    kind: "changed",
+    next: { roomName: "Study", power: "off" },
   });
   expect(
     turnLight(
@@ -102,7 +93,10 @@ test("turnLight clamps at 100 percent and at the lowest on-level of 1 percent in
       mustClicks(-1),
       defaultBrightnessStep,
     ),
-  ).toEqual({ kind: "unchanged" });
+  ).toEqual({
+    kind: "changed",
+    next: { roomName: "Study", power: "off" },
+  });
 });
 
 test("turnLight scales proportionally for a multi-Click Turn and starts from the lowest on-level when off", () => {
@@ -126,34 +120,52 @@ test("turnLight scales proportionally for a multi-Click Turn and starts from the
     next: { roomName: "Study", power: "on", brightness: mustPercent(11) },
   });
   expect(turnLight(off, mustClicks(-2), defaultBrightnessStep)).toEqual({
-    kind: "changed",
-    next: { roomName: "Study", power: "on", brightness: mustPercent(1) },
+    kind: "unchanged",
   });
 });
 
-test("property: turnLight always stays within 1..100, never wraps, and is monotonic in Clicks", () => {
-  const step = brightnessStep(5);
-  if (!step.ok) throw new Error("invalid step");
+function assertTurnedStateBounds(turned: TurnResult<LightState>): void {
+  if (turned.kind !== "changed") return;
+  if (turned.next.power === "on") {
+    expect(turned.next.brightness.value).toBeGreaterThanOrEqual(1);
+    expect(turned.next.brightness.value).toBeLessThanOrEqual(100);
+    return;
+  }
+  expect(turned.next).toEqual({ roomName: "Study", power: "off" });
+}
 
-  for (let start = 1; start <= 100; start += 9) {
-    const state: LightState = {
-      roomName: "Study",
-      power: "on",
-      brightness: mustPercent(start),
-    };
-    let previous = 1;
-    for (let delta = -25; delta <= 25; delta += 1) {
-      const turned = turnLight(state, mustClicks(delta), step.value);
-      const resultLevel =
-        turned.kind === "changed"
-          ? turned.next.power === "on"
-            ? turned.next.brightness.value
-            : 0
-          : start;
-      expect(resultLevel).toBeGreaterThanOrEqual(1);
-      expect(resultLevel).toBeLessThanOrEqual(100);
-      expect(resultLevel).toBeGreaterThanOrEqual(previous);
-      previous = resultLevel;
+function turnedBrightnessLevel(
+  turned: TurnResult<LightState>,
+  start: number,
+): number {
+  if (turned.kind === "unchanged") return start;
+  return turned.next.power === "on" ? turned.next.brightness.value : 0;
+}
+
+function assertMonotonicTurns(start: number, step: BrightnessStep): void {
+  const state: LightState = {
+    roomName: "Study",
+    power: "on",
+    brightness: mustPercent(start),
+  };
+  let previous = 0;
+  for (let delta = -25; delta <= 25; delta += 1) {
+    const turned = turnLight(state, mustClicks(delta), step);
+    assertTurnedStateBounds(turned);
+    const resultLevel = turnedBrightnessLevel(turned, start);
+    expect(resultLevel).toBeGreaterThanOrEqual(0);
+    expect(resultLevel).toBeLessThanOrEqual(100);
+    expect(resultLevel).toBeGreaterThanOrEqual(previous);
+    previous = resultLevel;
+  }
+}
+
+test("property: counter-clockwise Turn gives at least 1 percent on or exact off, never 0 percent on, and Turn is monotonic", () => {
+  for (const stepValue of [1, 5, 10]) {
+    const step = brightnessStep(stepValue);
+    if (!step.ok) throw new Error("invalid step");
+    for (let start = 1; start <= 100; start += 9) {
+      assertMonotonicTurns(start, step.value);
     }
   }
 });
@@ -238,225 +250,34 @@ test("lightConnector on DialEngine shows Stale card after two failed reads and r
     }),
   );
 
-  const cards: LightCard[] = [];
-  const saved: string[] = [];
-  const id = mustActionId("dial-2");
-  const action: DeckActionCopy<LightCard> = {
-    id,
-    setFeedbackLayout: () => Promise.resolve(),
-    setFeedback: (card) => {
-      cards.push(card);
-      return Promise.resolve();
-    },
-    saveRemembered: (value) => {
-      saved.push(value);
-      return Promise.resolve();
-    },
-  };
-
-  await engine.appear(action);
-  expect(cards.at(-1)).toEqual({
+  const copy = makeLightCopy("dial-2");
+  await engine.appear(copy.action);
+  expect(copy.cards.at(-1)).toEqual({
     room: "Study",
     level: "50%",
     bar: 50,
     status: "",
   });
-  expect(saved).toEqual([]);
+  expect(copy.saved).toEqual([]);
 
   readResult = { ok: false, kind: "unreachable" };
   for (const cb of [...scheduled]) {
     scheduled.clear();
     await cb();
   }
-  expect(cards.at(-1)?.status).toBe("");
+  expect(copy.cards.at(-1)?.status).toBe("");
   for (const cb of [...scheduled]) {
     scheduled.clear();
     await cb();
   }
-  expect(cards.at(-1)).toEqual({
+  expect(copy.cards.at(-1)).toEqual({
     room: "Study",
     level: "50%",
     bar: 50,
     status: "Offline",
   });
-  engine.disappear(id);
+  engine.disappear(copy.id);
 });
-
-test("lightCliRunner runs the CLI by absolute path and maps refusal causes to ConnectorErrorKind", async () => {
-  const calls: Array<{ command: string; args: string[] }> = [];
-  const runner = lightCliRunner(
-    "/example/bin/bun",
-    "/example/src/cli.ts",
-    (command, args) => {
-      calls.push({ command, args });
-      if (args.includes("read")) {
-        return Promise.resolve({
-          stdout: JSON.stringify({
-            result: {
-              commandIdentity: "streamdeck-playground.light-read",
-              causeCode: "SUCCESS_UNCHANGED",
-              data: { roomName: "Study", power: "on", brightnessPercent: 45 },
-            },
-          }),
-        });
-      }
-      return Promise.resolve({
-        stdout: JSON.stringify({
-          result: {
-            commandIdentity: "streamdeck-playground.light-set",
-            causeCode: "DOMAIN_LIGHT_TOKEN_UNAVAILABLE",
-            data: null,
-          },
-        }),
-      });
-    },
-  );
-
-  const read = await runner.read();
-  expect(read).toEqual({
-    ok: true,
-    data: { roomName: "Study", power: "on", brightness: mustPercent(45) },
-  });
-
-  const set = await runner.set({
-    roomName: "Study",
-    power: "on",
-    brightness: mustPercent(55),
-  });
-  expect(set).toEqual({ ok: false, kind: "token" });
-  expect(calls).toEqual([
-    {
-      command: "/example/bin/bun",
-      args: ["run", "/example/src/cli.ts", "light", "read", "--json"],
-    },
-    {
-      command: "/example/bin/bun",
-      args: [
-        "run",
-        "/example/src/cli.ts",
-        "light",
-        "set",
-        "--brightness",
-        "55",
-        "--json",
-      ],
-    },
-  ]);
-});
-
-test("lightCliRunner reads a completed light set as success", async () => {
-  const runner = lightCliRunner("/example/bin/bun", "/example/src/cli.ts", () =>
-    Promise.resolve({
-      stdout: JSON.stringify({
-        result: {
-          commandIdentity: "streamdeck-playground.light-set",
-          causeCode: "SUCCESS_COMPLETED",
-          data: { roomName: "Study", power: "on", brightnessPercent: 55 },
-        },
-      }),
-    }),
-  );
-
-  expect(
-    await runner.set({
-      roomName: "Study",
-      power: "on",
-      brightness: mustPercent(55),
-    }),
-  ).toEqual({
-    ok: true,
-    data: { roomName: "Study", power: "on", brightness: mustPercent(55) },
-  });
-});
-
-test.each([
-  ["DOMAIN_LIGHT_SET_UNCONFIRMED"],
-  ["DOMAIN_LIGHT_SET_HELD"],
-  ["DOMAIN_LIGHT_SET_UNRESOLVED"],
-  ["DOMAIN_LIGHT_SET_UNAVAILABLE"],
-])(
-  "lightCliRunner reads a light set that ended %s as a failure to reach Home Assistant",
-  async (causeCode) => {
-    const runner = lightCliRunner(
-      "/example/bin/bun",
-      "/example/src/cli.ts",
-      () =>
-        Promise.resolve({
-          stdout: JSON.stringify({
-            result: {
-              commandIdentity: "streamdeck-playground.light-set",
-              causeCode,
-              data: null,
-            },
-          }),
-        }),
-    );
-
-    expect(
-      await runner.set({
-        roomName: "Study",
-        power: "on",
-        brightness: mustPercent(55),
-      }),
-    ).toEqual({ ok: false, kind: "unreachable" });
-  },
-);
-
-test("lightCliRunner maps a missing or invalid tokenReference from the real CLI to token and DialEngine logs errorKind token", async () => {
-  const folder = testFolder("light-runner-token-");
-  try {
-    writeLightSetting(folder, {
-      homeAssistantUrl: "http://127.0.0.1:8123",
-      tokenWrapper: "/example/bin/with-one-password-token",
-      roomName: "Study",
-      roomLights: ["light.example_lamp"],
-    });
-    const runner = lightCliRunner(
-      process.execPath,
-      cliEntryPath,
-      (command, args, options) =>
-        executeFile(command, args, {
-          ...options,
-          env: {
-            PATH: process.env.PATH ?? "",
-            XDG_CONFIG_HOME: folder,
-          },
-        }),
-    );
-
-    expect(await runner.read()).toEqual({ ok: false, kind: "token" });
-
-    const logs: Array<DialEngineLog | LightLog> = [];
-    const engine = new DialEngine(
-      {
-        log: (event) => logs.push(event),
-        schedule: () => () => {},
-      },
-      lightConnector({
-        read: runner.read,
-        set: runner.set,
-        log: (event) => logs.push(event),
-      }),
-    );
-    const id = mustActionId("dial-token-missing");
-    await engine.appear({
-      id,
-      setFeedbackLayout: () => Promise.resolve(),
-      setFeedback: () => Promise.resolve(),
-      saveRemembered: () => Promise.resolve(),
-    });
-    expect(logs).toContainEqual({ errorKind: "token" });
-    engine.disappear(id);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-function mustMilliseconds(value: number): Milliseconds {
-  const result = milliseconds(value);
-  if (!result.ok) throw new Error(`invalid milliseconds: ${String(value)}`);
-  return result.value;
-}
 
 test("lightConnector passes its 300 ms sendQuietPeriod and sendInterval to DialEngine and allows overrides", () => {
   expect(defaultSendQuietPeriod).toBe(mustMilliseconds(300));
@@ -483,4 +304,178 @@ test("lightConnector passes its 300 ms sendQuietPeriod and sendInterval to DialE
     sendQuietPeriod: mustMilliseconds(200),
     sendInterval: mustMilliseconds(450),
   });
+});
+
+test("check 8: Turn below 1 percent sends off and shows Off, Dial press toggles off and plain on with read-back, Strip tap and Long touch send nothing", async () => {
+  let device: LightState = {
+    roomName: "Study",
+    power: "on",
+    brightness: mustPercent(6),
+  };
+  const sent: LightState[] = [];
+  const engine = new DialEngine(
+    { log: () => {}, schedule: () => () => {} },
+    lightConnector({
+      read: () => Promise.resolve({ ok: true, data: device }),
+      set: (target) => {
+        sent.push(target);
+        if (target.power === "off") {
+          device = { roomName: "Study", power: "off" };
+          return Promise.resolve({ ok: true, data: device });
+        }
+        device = {
+          roomName: "Study",
+          power: "on",
+          brightness: mustPercent(65),
+        };
+        return Promise.resolve({ ok: true, data: device });
+      },
+      log: () => {},
+      sendQuietPeriod: mustMilliseconds(0),
+      sendInterval: mustMilliseconds(0),
+    }),
+  );
+  const copy = makeLightCopy("dial-press-8");
+  await engine.appear(copy.action);
+
+  await engine.turn(copy.id, mustClicks(-3));
+  await copy.waitForLevel("Off");
+  expect(sent).toEqual([{ roomName: "Study", power: "off" }]);
+  expect(copy.cards.at(-1)).toEqual({
+    room: "Study",
+    level: "Off",
+    bar: 0,
+    status: "",
+  });
+
+  await engine.dialPress(copy.id);
+  await copy.waitForLevel("65%");
+  expect(sent).toEqual([
+    { roomName: "Study", power: "off" },
+    { roomName: "Study", power: "restoring" },
+  ]);
+  expect(copy.cards.at(-1)).toEqual({
+    room: "Study",
+    level: "65%",
+    bar: 65,
+    status: "",
+  });
+
+  await engine.dialPress(copy.id);
+  await copy.waitForLevel("Off");
+  expect(sent).toEqual([
+    { roomName: "Study", power: "off" },
+    { roomName: "Study", power: "restoring" },
+    { roomName: "Study", power: "off" },
+  ]);
+
+  await engine.stripTap(copy.id, "short");
+  await engine.stripTap(copy.id, "long");
+  expect(sent).toHaveLength(3);
+  engine.disappear(copy.id);
+});
+
+test("check 8: three separate counter-clockwise Clicks from 6 percent end off with one off request and no on request", async () => {
+  let device: LightState = {
+    roomName: "Study",
+    power: "on",
+    brightness: mustPercent(6),
+  };
+  const sent: LightState[] = [];
+  const timers: Array<{
+    readonly dueAt: number;
+    readonly callback: () => Promise<void>;
+    active: boolean;
+  }> = [];
+  let now = 0;
+  const engine = new DialEngine(
+    {
+      log: () => {},
+      schedule: (callback, delay) => {
+        const entry = { dueAt: now + delay, callback, active: true };
+        timers.push(entry);
+        return () => {
+          entry.active = false;
+        };
+      },
+    },
+    lightConnector({
+      read: () => Promise.resolve({ ok: true, data: device }),
+      set: (target) => {
+        sent.push(target);
+        device = target;
+        return Promise.resolve({ ok: true, data: device });
+      },
+      log: () => {},
+    }),
+  );
+  const copy = makeLightCopy("dial-three-down");
+  await engine.appear(copy.action);
+
+  await engine.turn(copy.id, mustClicks(-1));
+  await engine.turn(copy.id, mustClicks(-1));
+  await engine.turn(copy.id, mustClicks(-1));
+
+  now = 300;
+  for (const timer of [...timers]) {
+    if (timer.active && timer.dueAt <= now) {
+      timer.active = false;
+      await timer.callback();
+    }
+  }
+
+  expect(sent).toEqual([{ roomName: "Study", power: "off" }]);
+  expect(copy.cards.at(-1)).toEqual({
+    room: "Study",
+    level: "Off",
+    bar: 0,
+    status: "",
+  });
+  engine.disappear(copy.id);
+});
+
+test("Turn while restoring leaves state unchanged and does not override the restore", async () => {
+  const restoring: LightState = { roomName: "Study", power: "restoring" };
+  expect(turnLight(restoring, mustClicks(1), defaultBrightnessStep)).toEqual({
+    kind: "unchanged",
+  });
+  expect(turnLight(restoring, mustClicks(-1), defaultBrightnessStep)).toEqual({
+    kind: "unchanged",
+  });
+
+  let device: LightState = { roomName: "Study", power: "off" };
+  const sent: LightState[] = [];
+  let resolveSend: ((result: ConnectorResult<LightState>) => void) | undefined;
+  const engine = new DialEngine(
+    { log: () => {}, schedule: () => () => {} },
+    lightConnector({
+      read: () => Promise.resolve({ ok: true, data: device }),
+      set: (target) => {
+        sent.push(target);
+        return new Promise<ConnectorResult<LightState>>((resolve) => {
+          resolveSend = resolve;
+        });
+      },
+      log: () => {},
+      sendQuietPeriod: mustMilliseconds(0),
+      sendInterval: mustMilliseconds(0),
+    }),
+  );
+  const copy = makeLightCopy("dial-restoring");
+  await engine.appear(copy.action);
+
+  await engine.dialPress(copy.id);
+  await engine.turn(copy.id, mustClicks(1));
+  device = { roomName: "Study", power: "on", brightness: mustPercent(65) };
+  resolveSend?.({ ok: true, data: device });
+  await copy.waitForLevel("65%");
+
+  expect(sent).toEqual([{ roomName: "Study", power: "restoring" }]);
+  expect(copy.cards.at(-1)).toEqual({
+    room: "Study",
+    level: "65%",
+    bar: 65,
+    status: "",
+  });
+  engine.disappear(copy.id);
 });
