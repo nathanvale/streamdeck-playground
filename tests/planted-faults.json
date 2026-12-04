@@ -844,13 +844,45 @@
     "edits": [
       {
         "file": "plugin/connectors/kernel-envelope.ts",
-        "find": "trace: { kind: \"noAnswer\", why: \"rejected\" },\n      };\n    default",
+        "find": "trace: { kind: \"noAnswer\", why: \"noEnvelope\" },\n      };\n    default",
         "replace": "trace: { kind: \"noAnswer\", why: \"timeout\" },\n      };\n    default"
       }
     ],
     "tests": ["tests/connectors/kernel-envelope.test.ts"],
     "red": [
-      "a process that fails to start is an unreachable read with a noAnswer rejected trace"
+      "a process that fails to start is an unreachable read with a noAnswer noEnvelope trace"
+    ]
+  },
+  {
+    "id": "failed-start-is-a-rejected-call",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "trace: { kind: \"noAnswer\", why: \"noEnvelope\" },\n      };\n    default",
+        "replace": "trace: { kind: \"noAnswer\", why: \"rejected\" },\n      };\n    default"
+      }
+    ],
+    "tests": [
+      "tests/connectors/kernel-envelope.test.ts",
+      "tests/connectors/cli-run.test.ts"
+    ],
+    "red": [
+      "a process that fails to start is an unreachable read with a noAnswer noEnvelope trace",
+      "a missing CLI is a read with a noAnswer noEnvelope trace"
+    ]
+  },
+  {
+    "id": "non-zero-exit-without-output-is-a-failed-start",
+    "edits": [
+      {
+        "file": "plugin/connectors/cli-run.ts",
+        "find": "return typeof code === \"number\"",
+        "replace": "return typeof code === \"number\" && stdoutOf(error) !== \"\""
+      }
+    ],
+    "tests": ["tests/connectors/cli-run.test.ts"],
+    "red": [
+      "a non-zero exit with empty output is a feed failure with a noAnswer noEnvelope trace"
     ]
   },
   {

@@ -122,7 +122,7 @@ export function readOutcome(
       return {
         ok: false,
         kind: "unreachable",
-        trace: { kind: "noAnswer", why: "rejected" },
+        trace: { kind: "noAnswer", why: "noEnvelope" },
       };
     default:
       return outcome satisfies never;

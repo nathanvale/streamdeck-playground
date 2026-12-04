@@ -174,10 +174,10 @@ test("output over the size cap is a feed failure with a noAnswer noEnvelope trac
   });
 });
 
-test("a process that fails to start is an unreachable read with a noAnswer rejected trace", () => {
+test("a process that fails to start is an unreachable read with a noAnswer noEnvelope trace", () => {
   expect(readOutcome({ kind: "failedToStart" }, command)).toEqual({
     ok: false,
     kind: "unreachable",
-    trace: { kind: "noAnswer", why: "rejected" },
+    trace: { kind: "noAnswer", why: "noEnvelope" },
   });
 });

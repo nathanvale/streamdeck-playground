@@ -7,9 +7,9 @@ const execute = promisify(execFile);
 const backstopMilliseconds = 5000;
 const outputLimitBytes = 1048576;
 
-function stdoutOf(error: unknown): string | undefined {
+function stdoutOf(error: unknown): string {
   const stdout: unknown = Reflect.get(Object(error), "stdout");
-  return typeof stdout === "string" && stdout !== "" ? stdout : undefined;
+  return typeof stdout === "string" ? stdout : "";
 }
 
 function outcomeOfError(error: unknown): CliOutcome {
@@ -17,10 +17,9 @@ function outcomeOfError(error: unknown): CliOutcome {
   if (code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
     return { kind: "oversized" };
   if (Reflect.get(Object(error), "killed") === true) return { kind: "killed" };
-  const stdout = stdoutOf(error);
-  return stdout === undefined
-    ? { kind: "failedToStart" }
-    : { kind: "exited", stdout };
+  return typeof code === "number"
+    ? { kind: "exited", stdout: stdoutOf(error) }
+    : { kind: "failedToStart" };
 }
 
 export type CliRun = (args: ReadonlyArray<string>) => Promise<CliOutcome>;
