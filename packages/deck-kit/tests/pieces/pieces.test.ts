@@ -10,7 +10,10 @@ import {
   noView,
   openLink,
   rememberByName,
+  svgKeyImage,
+  textKeyCard,
   textStripCard,
+  toggle,
   withStale,
 } from "../../pieces/pieces.ts";
 
@@ -87,4 +90,79 @@ test("noView ignores saved settings and saves an empty object", () => {
   expect(noView.parse({ anything: true })).toEqual({ kind: "none" });
   expect(noView.parse(null)).toEqual({ kind: "none" });
   expect(noView.save({ kind: "none" })).toEqual({});
+});
+
+test("toggle routes to off when isOn is true and to on when isOn is false", () => {
+  type PowerState = { readonly on: boolean; readonly label: string };
+  const press = toggle<PowerState, string>(
+    (state) => state.on,
+    (state, view) => ({
+      kind: "send",
+      target: { on: false, label: `${state.label}:${view}:off` },
+    }),
+    (state, view) => ({
+      kind: "send",
+      target: { on: true, label: `${state.label}:${view}:on` },
+    }),
+  );
+
+  expect(press({ on: true, label: "Study" }, "v1")).toEqual({
+    kind: "send",
+    target: { on: false, label: "Study:v1:off" },
+  });
+  expect(press({ on: false, label: "Study" }, "v2")).toEqual({
+    kind: "send",
+    target: { on: true, label: "Study:v2:on" },
+  });
+});
+
+test("svgKeyImage brands valid SVG markup and rejects non-SVG text", () => {
+  const valid = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+  expect(String(svgKeyImage(valid))).toBe(valid);
+  expect(() => svgKeyImage("<div>not svg</div>")).toThrow("invalid-svg-markup");
+  expect(() => svgKeyImage("")).toThrow("invalid-svg-markup");
+});
+
+test("textKeyCard builds an SVG Key card with title, detail, and optional offline mark", () => {
+  const plain = textKeyCard({ title: "Study", detail: "65%", mark: "none" });
+  expect(plain.image.startsWith("<svg")).toBe(true);
+  expect(plain.image.endsWith("</svg>")).toBe(true);
+  expect(plain.image).toContain(">Study</text>");
+  expect(plain.image).toContain(">65%</text>");
+  expect(plain.image).not.toContain(">Offline</text>");
+
+  const offline = textKeyCard({
+    title: "Study",
+    detail: "65%",
+    mark: "offline",
+  });
+  expect(offline.image).toContain(">Study</text>");
+  expect(offline.image).toContain(">65%</text>");
+  expect(offline.image).toContain(">Offline</text>");
+});
+
+test("property: textKeyCard shortens long text and escapes XML characters for any title and detail", () => {
+  const samples = [
+    ["A", "B"],
+    ["Bartholomew", 'Plan <b> & "quotes" for the week ahead'],
+    ["<&>\"'1234567890", "0123456789<&>\"'abcdef"],
+    ["123456789", "123456789012345"],
+    ["1234567890", "1234567890123456"],
+  ] as const;
+
+  for (const [title, detail] of samples) {
+    for (const mark of ["none", "offline"] as const) {
+      const card = textKeyCard({ title, detail, mark });
+      const texts = [...card.image.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(
+        (match) => match[1] ?? "",
+      );
+      expect(texts.length).toBe(mark === "offline" ? 3 : 2);
+      const shownTitle = texts[0] ?? "";
+      const shownDetail = texts[1] ?? "";
+      expect(shownTitle).not.toContain("<");
+      expect(shownDetail).not.toContain("<");
+      if (title.length > 9) expect(shownTitle.endsWith("…")).toBe(true);
+      if (detail.length > 15) expect(shownDetail.endsWith("…")).toBe(true);
+    }
+  }
 });

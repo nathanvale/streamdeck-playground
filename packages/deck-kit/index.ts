@@ -10,7 +10,10 @@ import {
   noView as pieceNoView,
   openLink as pieceOpenLink,
   rememberByName as pieceRememberByName,
+  svgKeyImage as pieceSvgKeyImage,
+  textKeyCard as pieceTextKeyCard,
   textStripCard as pieceTextStripCard,
+  toggle as pieceToggle,
   withStale as pieceWithStale,
 } from "./pieces/pieces.ts";
 import { sdkAdapter as streamDeckSdkAdapter } from "./stream-deck/sdk-adapter.ts";
@@ -82,5 +85,8 @@ export const ignore = pieceIgnore;
 export const noView = pieceNoView;
 export const openLink = pieceOpenLink;
 export const rememberByName = pieceRememberByName;
+export const svgKeyImage = pieceSvgKeyImage;
+export const textKeyCard = pieceTextKeyCard;
 export const textStripCard = pieceTextStripCard;
+export const toggle = pieceToggle;
 export const withStale = pieceWithStale;

@@ -13,3 +13,11 @@ export function openLink<Shared, View>(
     return link === undefined ? { kind: "none" } : { kind: "open", link };
   };
 }
+
+export function toggle<Shared, View>(
+  isOn: (state: Shared) => boolean,
+  off: Gesture<Shared, View>,
+  on: Gesture<Shared, View>,
+): Gesture<Shared, View> {
+  return (state, view) => (isOn(state) ? off(state, view) : on(state, view));
+}
