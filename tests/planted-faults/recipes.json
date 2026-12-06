@@ -1,0 +1,136 @@
+[
+  {
+    "id": "hold-opens-the-note",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "  hold: holdToNextPerson,",
+        "replace": "  hold: openLink((state: PersonKeyState, view: PersonView) => state.people[shownPosition(state, view)]?.noteLink),"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["hold moves to the next person and wraps"]
+  },
+  {
+    "id": "press-moves-to-the-next-person",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "  press: openLink(\n    (state: PersonKeyState, view: PersonView) =>\n      state.people[shownPosition(state, view)]?.noteLink,\n  ),",
+        "replace": "  press: holdToNextPerson,"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["press opens the shown person"]
+  },
+  {
+    "id": "hold-does-not-wrap",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "state.people[(shownPosition(state, view) + 1) % state.people.length]",
+        "replace": "state.people[shownPosition(state, view) + 1]"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["hold moves to the next person and wraps"]
+  },
+  {
+    "id": "removed-person-shows-nothing",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "Math.max(\n    0,\n    state.people.findIndex((person) => person.firstName === view.name),\n  )",
+        "replace": "state.people.findIndex((person) => person.firstName === view.name)"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a removed person falls back to the first"]
+  },
+  {
+    "id": "stale-card-never-says-offline",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "    markStale,",
+        "replace": "    markStale: (card: KeyCard) => card,"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a Stale card says Offline"]
+  },
+  {
+    "id": "card-drops-the-plan-line",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "line(fit(detail, planLimit), 92, 16, \"#cbd2d9\"),",
+        "replace": "\"\","
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["the card shows the first name and the plan on a second line"]
+  },
+  {
+    "id": "card-text-not-shortened",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "return text.length <= limit ? text : `${text.slice(0, limit - 1)}\u2026`;",
+        "replace": "return text;"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a long name and plan are shortened and markup is escaped"]
+  },
+  {
+    "id": "card-text-not-escaped",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "    .replaceAll(\"<\", \"&lt;\")\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["a long name and plan are shortened and markup is escaped"]
+  },
+  {
+    "id": "empty-roster-shows-a-blank-name",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "person?.firstName ?? \"No people\"",
+        "replace": "person?.firstName ?? \"\""
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["an empty roster shows No people and does nothing"]
+  },
+  {
+    "id": "unread-card-has-no-reading-line",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "keyCard(\"Person\", \"Reading\", false)",
+        "replace": "keyCard(\"Person\", \"\", false)"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": ["the unread card says Reading"]
+  },
+  {
+    "id": "failing-reading-draws-the-reading-card",
+    "edits": [
+      {
+        "file": "plugin/recipes/person-key.ts",
+        "find": "    offline: keyCard(\"Person\", \"Offline\", false),",
+        "replace": "    offline: keyCard(\"Person\", \"Reading\", false),"
+      }
+    ],
+    "tests": ["tests/recipes/person-key.test.ts"],
+    "red": [
+      "a reading that has never succeeded draws an Offline card with no person"
+    ]
+  }
+]

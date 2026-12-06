@@ -255,12 +255,26 @@ export function replayAll(
   }
 }
 
+function loadFaultFiles(root: string): ReadonlyArray<PlantedFault> {
+  const mainFile = join(root, "tests", "planted-faults.json");
+  const faults = [...readFaults(readFileSync(mainFile, "utf8"))];
+  const extraDir = join(root, "tests", "planted-faults");
+  if (existsSync(extraDir)) {
+    const names = readdirSync(extraDir)
+      .filter((name) => name.endsWith(".json"))
+      .sort();
+    for (const name of names)
+      faults.push(...readFaults(readFileSync(join(extraDir, name), "utf8")));
+  }
+  return faults;
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dir, "..");
   const only = process.argv[2];
-  const faults = readFaults(
-    readFileSync(join(root, "tests", "planted-faults.json"), "utf8"),
-  ).filter((fault) => only === undefined || fault.id === only);
+  const faults = loadFaultFiles(root).filter(
+    (fault) => only === undefined || fault.id === only,
+  );
   const verdicts = replayAll(root, faults);
   for (const verdict of verdicts)
     process.stdout.write(

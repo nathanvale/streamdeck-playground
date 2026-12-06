@@ -1,0 +1,111 @@
+[
+  {
+    "id": "send-queue-loses-queued-during-settle-redraw",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "    if (this.#queued !== undefined) {\n      const queued = this.#queued;\n      this.#queued = undefined;\n      return { current: queued, shouldRead: false };\n    }",
+        "replace": ""
+      }
+    ],
+    "tests": [
+      "packages/deck-kit/tests/send-queue.test.ts",
+      "packages/deck-kit/tests/send-queue-property.test.ts"
+    ],
+    "red": [
+      "a Turn arriving while the landed redraw is held is sent",
+      "a Turn arriving while the refused redraw is held is sent",
+      "a Turn arriving while the unknown redraw is held is sent",
+      "property: for any sequence of Clicks and send outcomes, at most one send is in flight per Connector, the shown target equals the latest target, and after a refused or unknown send the shown state equals the last real state"
+    ]
+  },
+  {
+    "id": "send-queue-flashes-every-copy",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/placed-copy.ts",
+        "find": "this.member = { redraw: () => this.render() };",
+        "replace": "this.member = { redraw: () => this.render(), warn: () => this.#signal(\"warning\") };"
+      },
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "        await active.warn();",
+        "replace": "        for (const member of this.#members) await member.warn();"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/send-queue.test.ts"],
+    "red": [
+      "a refused send restores the real state and flashes warning on the asking copy only"
+    ]
+  },
+  {
+    "id": "send-maps-by-cause-name",
+    "edits": [
+      {
+        "file": "plugin/connectors/kernel-envelope.ts",
+        "find": "  if (answer.transactionState === \"unchanged\")",
+        "replace": "  if (answer.causeCode.startsWith(\"DOMAIN_DEADLINE_\"))"
+      }
+    ],
+    "tests": ["tests/connectors/kernel-envelope.test.ts"],
+    "red": [
+      "a deadline with transactionState completed, partial or unknown is an unknown send that reads again"
+    ]
+  },
+  {
+    "id": "pressed-turn-routes-to-regular-turn",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/dial-copy.ts",
+        "find": "input.dial === \"pushedIn\"",
+        "replace": "false"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/send-queue.test.ts"],
+    "red": [
+      "a Pressed turn routes to pressedTurn and a regular Turn routes to turn"
+    ]
+  },
+  {
+    "id": "pressed-turn-fires-dial-press",
+    "edits": [
+      {
+        "file": "packages/deck-kit/stream-deck/sdk-adapter.ts",
+        "find": "      if (pressedTurned.delete(id.value)) return;",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/sdk-adapter.test.ts"],
+    "red": [
+      "a Pressed turn skips the release dialPress while a plain dialDown and dialUp sends dialPress"
+    ]
+  },
+  {
+    "id": "halt-allows-two-in-flight-sends",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "        if (!(await this.#awaitInFlightSend(generation))) return;",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/send-queue.test.ts"],
+    "red": [
+      "leaving and reappearing during a send keeps at most one send in flight"
+    ]
+  },
+  {
+    "id": "light-connector-skips-state-log",
+    "edits": [
+      {
+        "file": "plugin/connectors/light.ts",
+        "find": "  if (log === undefined) return;",
+        "replace": "  return;"
+      }
+    ],
+    "tests": ["tests/connectors/light.test.ts"],
+    "red": [
+      "lightConnector logs power and level only on reads and landed sends"
+    ]
+  }
+]
