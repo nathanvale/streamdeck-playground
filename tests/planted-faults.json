@@ -1139,8 +1139,8 @@
     "edits": [
       {
         "file": "plugin/plugs.ts",
-        "find": "{ id: personKeyId, kind: personKey.kind },",
-        "replace": "{ id: personKeyId, kind: \"dial\" },"
+        "find": "    plug(personKeyId, people, personKey),",
+        "replace": "    plug(personKeyId, people, peopleDial),"
       }
     ],
     "tests": ["tests/manifest-plugs.test.ts"],
@@ -1151,8 +1151,8 @@
     "edits": [
       {
         "file": "plugin/plugs.ts",
-        "find": "{ id: personKeyId, kind: personKey.kind },",
-        "replace": "{ id: personKeyId.toUpperCase(), kind: personKey.kind },"
+        "find": "    plug(personKeyId, people, personKey),\n",
+        "replace": ""
       }
     ],
     "tests": ["tests/manifest-plugs.test.ts"],

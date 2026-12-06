@@ -107,5 +107,17 @@
     "red": [
       "lightConnector logs power and level only on reads and landed sends"
     ]
+  },
+  {
+    "id": "wire-omits-light-dial-plug",
+    "edits": [
+      {
+        "file": "plugin/plugs.ts",
+        "find": "    plug(lightDialId, lights, lightDial),\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["tests/manifest-plugs.test.ts"],
+    "red": ["every manifest action has a Plug of the same kind"]
   }
 ]

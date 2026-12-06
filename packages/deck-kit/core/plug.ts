@@ -1,5 +1,6 @@
 import { plugOf } from "../contract/brands.ts";
 import type { Plug, plug as plugSignature } from "../contract/deck-core.ts";
+import type { Recipe } from "../contract/recipes.ts";
 import { DialCopy } from "./dial-copy.ts";
 import { KeyCopy } from "./key-copy.ts";
 import type { PlugBinding } from "./mount.ts";
@@ -24,4 +25,11 @@ export const plug: typeof plugSignature = (id, connector, recipe) => {
 
 export function bindingOf(made: Plug): PlugBinding | undefined {
   return bindings.get(made);
+}
+
+export function plugKind(made: Plug): Recipe<unknown, unknown>["kind"] {
+  const binding = bindings.get(made);
+  if (binding === undefined)
+    throw new Error(`Plug ${made.id} was not made by plug().`);
+  return binding.recipeKind;
 }

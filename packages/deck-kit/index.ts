@@ -4,7 +4,7 @@ import type * as recipes from "./contract/recipes.ts";
 import { deckCore as coreDeckCore } from "./core/deck-core.ts";
 import { parseDeckLogLine as coreParseDeckLogLine } from "./core/deck-log-line.ts";
 import { fieldOf as coreFieldOf } from "./core/field.ts";
-import { plug as corePlug } from "./core/plug.ts";
+import { plug as corePlug, plugKind as corePlugKind } from "./core/plug.ts";
 import {
   ignore as pieceIgnore,
   openLink as pieceOpenLink,
@@ -75,6 +75,7 @@ export const fieldOf = coreFieldOf;
 export const deckCore = coreDeckCore;
 export const parseDeckLogLine = coreParseDeckLogLine;
 export const plug = corePlug;
+export const plugKind = corePlugKind;
 export const sdkAdapter = streamDeckSdkAdapter;
 export const ignore = pieceIgnore;
 export const openLink = pieceOpenLink;
