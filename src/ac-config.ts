@@ -21,41 +21,33 @@ type AcConfigParseResult =
 
 export const acConfigPath = lightSettingPath;
 
-function nonEmptyString(source: object, field: string): string | undefined {
+function trimmedField(source: object, field: string): string | undefined {
   const raw: unknown = Reflect.get(source, field);
-  if (typeof raw !== "string") return undefined;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return text === "" ? undefined : text;
 }
 
-function parseHomeAssistantUrl(source: object): string | undefined {
-  const raw = nonEmptyString(source, "homeAssistantUrl");
-  if (raw === undefined) return undefined;
-  if (raw.includes("?") || raw.includes("#")) return undefined;
+function validBaseUrl(value: string | undefined): string | undefined {
+  if (value === undefined || value.includes("?") || value.includes("#"))
+    return undefined;
   try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return undefined;
-    }
-    return raw.replace(/\/+$/, "");
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:"
+      ? value.replace(/\/+$/, "")
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
-function parseTokenReference(source: object): string | undefined {
-  const raw = nonEmptyString(source, "tokenReference");
-  if (raw === undefined) return undefined;
-  if (!raw.startsWith("op://") || raw.length <= "op://".length) {
-    return undefined;
-  }
-  return raw;
+function validTokenReference(value: string | undefined): string | undefined {
+  return value !== undefined && value.startsWith("op://") && value.length > 5
+    ? value
+    : undefined;
 }
 
-function parseTokenWrapper(source: object): string | undefined {
-  const raw = nonEmptyString(source, "tokenWrapper");
-  if (raw === undefined || !isAbsolute(raw)) return undefined;
-  return raw;
+function validTokenWrapper(value: string | undefined): string | undefined {
+  return value !== undefined && isAbsolute(value) ? value : undefined;
 }
 
 function parseAirConditionerField(source: object):
@@ -109,7 +101,9 @@ export function parseAcDialConfig(text: string): AcConfigParseResult {
       reason: "The AC dial setting must be a JSON object.",
     };
   }
-  const homeAssistantUrl = parseHomeAssistantUrl(parsed);
+  const homeAssistantUrl = validBaseUrl(
+    trimmedField(parsed, "homeAssistantUrl"),
+  );
   if (homeAssistantUrl === undefined) {
     return {
       ok: false,
@@ -117,7 +111,7 @@ export function parseAcDialConfig(text: string): AcConfigParseResult {
       reason: "homeAssistantUrl must be an http or https URL.",
     };
   }
-  const tokenWrapper = parseTokenWrapper(parsed);
+  const tokenWrapper = validTokenWrapper(trimmedField(parsed, "tokenWrapper"));
   if (tokenWrapper === undefined) {
     return {
       ok: false,
@@ -125,7 +119,7 @@ export function parseAcDialConfig(text: string): AcConfigParseResult {
       reason: "tokenWrapper must be an absolute path.",
     };
   }
-  const roomName = nonEmptyString(parsed, "roomName");
+  const roomName = trimmedField(parsed, "roomName");
   if (roomName === undefined) {
     return {
       ok: false,
@@ -135,7 +129,9 @@ export function parseAcDialConfig(text: string): AcConfigParseResult {
   }
   const entity = parseAirConditionerField(parsed);
   if (!entity.ok) return entity;
-  const tokenReference = parseTokenReference(parsed);
+  const tokenReference = validTokenReference(
+    trimmedField(parsed, "tokenReference"),
+  );
   if (tokenReference === undefined) {
     return {
       ok: false,

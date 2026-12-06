@@ -124,14 +124,20 @@ async function handleTurnOn(
   return Response.json([]);
 }
 
+async function readServiceObject(
+  request: Request,
+): Promise<object | undefined> {
+  const body: unknown = await request.json();
+  return typeof body === "object" && body !== null ? body : undefined;
+}
+
 async function handleTurnOff(
   lights: Map<string, FakeLight>,
   turnOffCalls: TurnOffCall[],
   request: Request,
 ): Promise<Response> {
-  const body: unknown = await request.json();
-  const isObj = typeof body === "object" && body !== null;
-  const entityId: unknown = isObj ? Reflect.get(body, "entity_id") : undefined;
+  const body = await readServiceObject(request);
+  const entityId: unknown = body ? Reflect.get(body, "entity_id") : undefined;
   turnOffCalls.push({ entity_id: entityId });
   for (const id of collectEntityIds(entityId)) {
     const existing = lights.get(id);
@@ -148,18 +154,14 @@ async function handleSetHvacMode(
   hvacModeCalls: HvacModeCall[],
   request: Request,
 ): Promise<Response> {
-  const body: unknown = await request.json();
-  const isObj = typeof body === "object" && body !== null;
-  const entityId: unknown = isObj ? Reflect.get(body, "entity_id") : undefined;
-  const hvacMode: unknown = isObj ? Reflect.get(body, "hvac_mode") : undefined;
+  const body = await readServiceObject(request);
+  const entityId: unknown = body ? Reflect.get(body, "entity_id") : undefined;
+  const hvacMode: unknown = body ? Reflect.get(body, "hvac_mode") : undefined;
   hvacModeCalls.push({ entity_id: entityId, hvac_mode: hvacMode });
-  if (hvacMode === "cool" || hvacMode === "off") {
-    for (const id of collectEntityIds(entityId)) {
-      const existing = climates.get(id);
-      if (existing) {
-        climates.set(id, { ...existing, state: hvacMode });
-      }
-    }
+  if (hvacMode !== "cool" && hvacMode !== "off") return Response.json([]);
+  for (const id of collectEntityIds(entityId)) {
+    const existing = climates.get(id);
+    if (existing) climates.set(id, { ...existing, state: hvacMode });
   }
   return Response.json([]);
 }
@@ -169,20 +171,16 @@ async function handleSetTemperature(
   setTemperatureCalls: SetTemperatureCall[],
   request: Request,
 ): Promise<Response> {
-  const body: unknown = await request.json();
-  const isObj = typeof body === "object" && body !== null;
-  const entityId: unknown = isObj ? Reflect.get(body, "entity_id") : undefined;
-  const temperature: unknown = isObj
+  const body = await readServiceObject(request);
+  const entityId: unknown = body ? Reflect.get(body, "entity_id") : undefined;
+  const temperature: unknown = body
     ? Reflect.get(body, "temperature")
     : undefined;
   setTemperatureCalls.push({ entity_id: entityId, temperature });
-  if (typeof temperature === "number") {
-    for (const id of collectEntityIds(entityId)) {
-      const existing = climates.get(id);
-      if (existing) {
-        climates.set(id, { ...existing, temperature });
-      }
-    }
+  if (typeof temperature !== "number") return Response.json([]);
+  for (const id of collectEntityIds(entityId)) {
+    const existing = climates.get(id);
+    if (existing) climates.set(id, { ...existing, temperature });
   }
   return Response.json([]);
 }
@@ -202,6 +200,28 @@ export function startFakeHomeAssistant(
   let failStatus: number | undefined;
   let silentTurnOn = false;
 
+  const postRoutes: ReadonlyMap<
+    string,
+    (request: Request) => Promise<Response>
+  > = new Map([
+    [
+      "/api/services/light/turn_on",
+      (request) => handleTurnOn(lights, turnOnCalls, turnOnPayloads, request),
+    ],
+    [
+      "/api/services/light/turn_off",
+      (request) => handleTurnOff(lights, turnOffCalls, request),
+    ],
+    [
+      "/api/services/climate/set_hvac_mode",
+      (request) => handleSetHvacMode(climates, hvacModeCalls, request),
+    ],
+    [
+      "/api/services/climate/set_temperature",
+      (request) => handleSetTemperature(climates, setTemperatureCalls, request),
+    ],
+  ]);
+
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -218,33 +238,12 @@ export function startFakeHomeAssistant(
       if (request.method === "GET" && pathname.startsWith("/api/states/")) {
         return handleGetState(lights, climates, pathname);
       }
-      if (
-        request.method === "POST" &&
-        pathname === "/api/services/light/turn_on"
-      ) {
-        if (silentTurnOn) return new Promise<Response>(() => {});
-        return handleTurnOn(lights, turnOnCalls, turnOnPayloads, request);
-      }
-      if (
-        request.method === "POST" &&
-        pathname === "/api/services/light/turn_off"
-      ) {
-        if (silentTurnOn) return new Promise<Response>(() => {});
-        return handleTurnOff(lights, turnOffCalls, request);
-      }
-      if (
-        request.method === "POST" &&
-        pathname === "/api/services/climate/set_hvac_mode"
-      ) {
-        if (silentTurnOn) return new Promise<Response>(() => {});
-        return handleSetHvacMode(climates, hvacModeCalls, request);
-      }
-      if (
-        request.method === "POST" &&
-        pathname === "/api/services/climate/set_temperature"
-      ) {
-        if (silentTurnOn) return new Promise<Response>(() => {});
-        return handleSetTemperature(climates, setTemperatureCalls, request);
+      const postHandler =
+        request.method === "POST" ? postRoutes.get(pathname) : undefined;
+      if (postHandler !== undefined) {
+        return silentTurnOn
+          ? new Promise<Response>(() => {})
+          : postHandler(request);
       }
       return new Response("not found", { status: 404 });
     },

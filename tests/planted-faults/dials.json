@@ -133,5 +133,76 @@
     "red": [
       "an unknown send followed by a refused queued Turn still reconciles with a read"
     ]
+  },
+  {
+    "id": "ac-dial-drops-lower-clamp",
+    "edits": [
+      {
+        "file": "plugin/recipes/ac-dial.ts",
+        "find": "const aboveMin = Math.max(minTemperature, value);",
+        "replace": "const aboveMin = value;"
+      }
+    ],
+    "tests": ["tests/recipes/ac-dial.test.ts"],
+    "red": [
+      "Turn steps target temperature by entity temperatureStep and clamps between 16 and maxTemperature",
+      "property: every target temperature sent stays between 16 and maxTemperature for any start, max_temp, step and Clicks"
+    ]
+  },
+  {
+    "id": "ac-dial-drops-upper-clamp",
+    "edits": [
+      {
+        "file": "plugin/recipes/ac-dial.ts",
+        "find": "return Math.min(maxTemperature, aboveMin);",
+        "replace": "return aboveMin;"
+      }
+    ],
+    "tests": ["tests/recipes/ac-dial.test.ts"],
+    "red": [
+      "Turn steps target temperature by entity temperatureStep and clamps between 16 and maxTemperature",
+      "property: every target temperature sent stays between 16 and maxTemperature for any start, max_temp, step and Clicks"
+    ]
+  },
+  {
+    "id": "ac-dial-turns-while-off",
+    "edits": [
+      {
+        "file": "plugin/recipes/ac-dial.ts",
+        "find": "    case \"off\":\n    case \"starting\":\n      return { kind: \"none\" };",
+        "replace": "    case \"off\":\n      return { kind: \"send\", target: { roomName: state.roomName, mode: \"starting\", maxTemperature: state.maxTemperature, temperatureStep: state.temperatureStep } };\n    case \"starting\":\n      return { kind: \"none\" };"
+      }
+    ],
+    "tests": ["tests/recipes/ac-dial.test.ts"],
+    "red": ["Turn while off or starting is ignored"]
+  },
+  {
+    "id": "ac-config-skips-missing-entity",
+    "edits": [
+      {
+        "file": "src/ac-config.ts",
+        "find": "      kind: \"missingEntity\",",
+        "replace": "      kind: \"config\","
+      }
+    ],
+    "tests": ["tests/ac-config.test.ts"],
+    "red": [
+      "missing airConditioner returns missingEntity refusal while Light dial setting still parses",
+      "ac read refuses missing airConditioner with DOMAIN_AC_ENTITY_MISSING and repair guidance"
+    ]
+  },
+  {
+    "id": "ac-client-skips-followup-abort-check",
+    "edits": [
+      {
+        "file": "src/ac-client.ts",
+        "find": "    {\n      entity_id: config.airConditioner.value,\n      hvac_mode: mode,\n    },\n    signal,\n    fetchImpl,\n  );\n  if (!posted.ok) return posted;\n  if (signal.aborted) return { ok: false, kind: \"unreachable\" };\n  return readAirConditioner(config, token, signal, fetchImpl);",
+        "replace": "    {\n      entity_id: config.airConditioner.value,\n      hvac_mode: mode,\n    },\n    signal,\n    fetchImpl,\n  );\n  if (!posted.ok) return posted;\n  return readAirConditioner(config, token, new AbortController().signal, fetchImpl);"
+      }
+    ],
+    "tests": ["tests/ac-client.test.ts"],
+    "red": [
+      "an aborted signal before a follow-up Home Assistant request means that request is never started"
+    ]
   }
 ]

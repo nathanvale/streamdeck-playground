@@ -33,11 +33,13 @@ export type AcState =
 
 export const acDialId = valueOrThrow(controlId("com.example.wikideck.ac"));
 
-const cardLayout = valueOrThrow(layoutPath("layouts/ac-card.json"));
-const roomKey = valueOrThrow(layoutKey("room"));
-const levelKey = valueOrThrow(layoutKey("level"));
-const barKey = valueOrThrow(layoutKey("bar"));
-const statusKey = valueOrThrow(layoutKey("status"));
+const cardFields = {
+  layout: valueOrThrow(layoutPath("layouts/ac-card.json")),
+  room: valueOrThrow(layoutKey("room")),
+  level: valueOrThrow(layoutKey("level")),
+  bar: valueOrThrow(layoutKey("bar")),
+  status: valueOrThrow(layoutKey("status")),
+} as const;
 const minTemperature = 16;
 
 function roundTemperature(value: number): number {
@@ -121,11 +123,11 @@ function acStripCard(
   bar: number,
   status: string,
 ): StripCard {
-  return textStripCard(cardLayout, [
-    [roomKey, room],
-    [levelKey, level],
-    [barKey, bar],
-    [statusKey, status],
+  return textStripCard(cardFields.layout, [
+    [cardFields.room, room],
+    [cardFields.level, level],
+    [cardFields.bar, bar],
+    [cardFields.status, status],
   ]);
 }
 
@@ -148,9 +150,10 @@ function freshCard(state: AcState): StripCard {
 }
 
 function markStale(card: StripCard): StripCard {
-  const next = new Map(card.values);
-  next.set(statusKey, "Offline");
-  return { layout: card.layout, values: next };
+  return {
+    layout: card.layout,
+    values: new Map([...card.values, [cardFields.status, "Offline"]]),
+  };
 }
 
 export const acDial = {

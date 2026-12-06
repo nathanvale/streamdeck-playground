@@ -28,19 +28,18 @@ export async function fetchAcHomeAssistantToken(
 ): Promise<TokenFetchResult> {
   if (signal.aborted) return { ok: false };
   try {
-    const result = await programs.inspect({
+    const inspected = await programs.inspect({
       executable: parsePath(config.tokenWrapper),
       args: ["op", "read", config.tokenReference],
       timeoutMilliseconds: tokenTimeoutMilliseconds,
       outputLimitBytes: tokenOutputLimitBytes,
       shutdownMilliseconds: tokenShutdownMilliseconds,
     });
-    if (result.exitCode !== 0 || result.outputTruncated) {
-      return { ok: false };
-    }
-    const token = result.stdout.trim();
-    if (token.length === 0) return { ok: false };
-    return { ok: true, token };
+    const token =
+      inspected.exitCode === 0 && !inspected.outputTruncated
+        ? inspected.stdout.trim()
+        : "";
+    return token === "" ? { ok: false } : { ok: true, token };
   } catch {
     return { ok: false };
   }
