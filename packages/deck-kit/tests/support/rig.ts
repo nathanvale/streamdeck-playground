@@ -1,8 +1,12 @@
 import {
   deckCore,
+  ignore,
+  layoutKey,
+  layoutPath,
   noteLink,
   plug,
   svgMarkup,
+  textStripCard,
   valueOrThrow,
 } from "../../index.ts";
 import type {
@@ -93,19 +97,18 @@ export function keyWith(
   };
 }
 
-const nothing: Intent<Roster, Step> = { kind: "none" };
-
 export const dialRecipe: DialRecipe<Roster, Step> = {
   kind: "dial",
   view: stepKey.view,
-  turn: () => nothing,
-  pressedTurn: () => nothing,
-  press: () => nothing,
-  tap: () => nothing,
-  longTouch: () => nothing,
-  card: () => {
-    throw new Error("The test dial never draws.");
-  },
+  turn: ignore,
+  pressedTurn: ignore,
+  press: ignore,
+  tap: ignore,
+  longTouch: ignore,
+  card: () =>
+    textStripCard(valueOrThrow(layoutPath("layouts/t.json")), [
+      [valueOrThrow(layoutKey("k")), "v"],
+    ]),
   hints: { turn: "", press: "", touch: "", longTouch: "" },
 };
 

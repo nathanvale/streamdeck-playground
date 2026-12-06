@@ -5,6 +5,7 @@ import { causeCode, diagnosticsKey, valueOrThrow } from "deck-kit";
 import {
   readEnvelope,
   readOutcome,
+  sendOutcome,
 } from "../../plugin/connectors/kernel-envelope.ts";
 import type { CliOutcome } from "../../plugin/connectors/kernel-envelope.ts";
 
@@ -180,4 +181,69 @@ test("a process that fails to start is an unreachable read with a noAnswer noEnv
     kind: "unreachable",
     trace: { kind: "noAnswer", why: "noEnvelope" },
   });
+});
+
+const lightSetCommand = "streamdeck-playground.light-set";
+
+function withTransactionState(
+  name: string,
+  transactionState: string,
+  causeOverride?: string,
+): CliOutcome {
+  const parsed: unknown = JSON.parse(recordedEnvelope(name));
+  const result: unknown =
+    typeof parsed === "object" && parsed !== null
+      ? Reflect.get(parsed, "result")
+      : undefined;
+  const nextResult: Record<string, unknown> = {
+    ...(typeof result === "object" && result !== null ? result : {}),
+    transactionState,
+    ...(causeOverride === undefined ? {} : { causeCode: causeOverride }),
+  };
+  const nextEnvelope: Record<string, unknown> = {
+    ...(typeof parsed === "object" && parsed !== null ? parsed : {}),
+    result: nextResult,
+  };
+  return {
+    kind: "exited",
+    stdout: JSON.stringify(nextEnvelope),
+  };
+}
+
+test("a deadline with transactionState unchanged is a refused send", () => {
+  const sent = sendOutcome(
+    exited("light-set-deadline-refused"),
+    lightSetCommand,
+  );
+
+  expect(sent).toEqual({
+    kind: "refused",
+    errorKind: "deadline",
+    trace: {
+      kind: "unrecorded",
+      causeCode: valueOrThrow(causeCode("DOMAIN_DEADLINE_BEFORE_START")),
+      why: "beforeHandler",
+    },
+  });
+});
+
+test("a deadline with transactionState completed, partial or unknown is an unknown send that reads again", () => {
+  const unknown = sendOutcome(
+    exited("light-set-deadline-recorded"),
+    lightSetCommand,
+  );
+  expect(unknown.kind).toBe("unknown");
+  expect(unknown.trace.kind).toBe("recorded");
+
+  for (const state of ["completed", "partially-completed", "unknown"]) {
+    const sent = sendOutcome(
+      withTransactionState(
+        "light-set-deadline-recorded",
+        state,
+        "DOMAIN_DEADLINE_UNCHANGED",
+      ),
+      lightSetCommand,
+    );
+    expect(sent.kind).toBe("unknown");
+  }
 });

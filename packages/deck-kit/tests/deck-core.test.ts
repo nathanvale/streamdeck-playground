@@ -119,15 +119,12 @@ test("a watch Connector throws before the Live feed", () => {
   ).toThrow("watch Connector is refused");
 });
 
-test("a dial Plug throws before the Dial engine", () => {
+test("a dial Plug starts", () => {
   const rigged = rig();
   const fake = fakeConnector<Roster>({ id: "people", every });
-
-  expect(() =>
-    deckCore(rigged.ports, rigged.timing, [
-      plug(keyId, fake.connector, dialRecipe),
-    ]),
-  ).toThrow("Dial recipe is refused");
+  deckCore(rigged.ports, rigged.timing, [
+    plug(keyId, fake.connector, dialRecipe),
+  ]).stop();
 });
 
 test("a valid set of Plugs starts", async () => {
@@ -554,7 +551,7 @@ test("a jump Intent flashes warning and logs jump", async () => {
   expect(rigged.surface.signals).toEqual([{ copy: copyId, signal: "warning" }]);
 });
 
-test("a send Intent flashes warning until the send queue lands", async () => {
+test("a send Intent on a readOnly Connector flashes warning", async () => {
   const rigged = rig({
     recipe: keyWith({ press: { kind: "send", target: grace } }),
   });

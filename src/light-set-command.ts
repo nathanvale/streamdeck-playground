@@ -135,6 +135,7 @@ export function buildLightSet(
       "Set the Room lights to an absolute brightness percentage from 1 to 100, or switch them on or off.",
     input: {
       ...noInput,
+      deadlineSupported: true,
       options: [
         {
           name: "--brightness",
@@ -165,7 +166,7 @@ export function buildLightSet(
         },
       ],
     },
-    capabilities: { programs: true },
+    capabilities: { programs: true, diagnostics: true },
     effectClass: "external",
     effects: lightSetEffects,
     ifNoResult: state.addon.descriptor.ifNoResult,
@@ -321,6 +322,10 @@ export function buildLightSet(
       }),
     ],
     run: async (input, context) => {
+      context.diagnostics.record("light.set.start", {
+        hasBrightness: input["--brightness"] !== undefined,
+        power: input["--power"] ?? null,
+      });
       const prepared = await prepareLightSet(
         {
           brightness: input["--brightness"],
@@ -332,6 +337,11 @@ export function buildLightSet(
         state.hasStateHome,
       );
       if (!prepared.ok) {
+        context.diagnostics.record(
+          "light.set.prepared",
+          { ok: false, causeCode: prepared.causeCode },
+          "warning",
+        );
         return context.result(
           {
             commandIdentity: "streamdeck-playground.light-set",

@@ -128,6 +128,10 @@ _Avoid_: hook, callback, handler
 A small, named building block that fills a **Slot** and is used by two or more **Recipes**.
 _Avoid_: part (reads as the "Part of" relation), helper, util, combinator
 
+**Pieces catalogue**:
+The list of shared **Piece** exports in `packages/deck-kit/pieces/` and their matching rows in the `deck-design` skill's `situations.md`.
+_Avoid_: registry, piece list
+
 **Intent**:
 What a **Slot** asks the **Deck core** to do: nothing, send a change, change the **Copy view**, open a link, flash a **Signal**, or jump to a **Page**.
 _Avoid_: action (a Stream Deck action), command, effect
@@ -159,6 +163,11 @@ _Avoid_: debounce, quiet time, settle delay
 The longest time the **Dial engine** waits from the first gathered **Click** before sending the gathered target state through a **Connector**, even while **Click** steps keep arriving.
 See also **Send quiet period**.
 _Avoid_: throttle, bucket, cadence, interval (unqualified: also the read refresh interval)
+
+**Send queue**:
+The per-**Connector** ordering in the **Deck core** that keeps at most one send in flight, replaces any waiting target with the latest target, shows the target at once, and restores the last real state on a refused or unknown send.
+Part of the **Deck core**.
+_Avoid_: write buffer, command queue
 
 **Surface**:
 Everything the **Deck core** may ask of Stream Deck: draw a card, flash a **Signal**, save a **Copy view**, set **Hints**, jump to a **Page**.

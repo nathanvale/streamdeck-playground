@@ -8,7 +8,14 @@ import {
   parseLightSetRequest,
 } from "../src/light-set-request.ts";
 import type { LightSetRequest } from "../src/light-set-request.ts";
-import { mustPercent } from "./support/light-harness.ts";
+import { brightnessPercent } from "../src/light-brands.ts";
+import type { BrightnessPercent } from "../src/light-brands.ts";
+
+function mustPercent(value: number): BrightnessPercent {
+  const result = brightnessPercent(value);
+  if (!result.ok) throw new Error(`invalid percent: ${String(value)}`);
+  return result.value;
+}
 
 function remainingEffectsAfter(request: LightSetRequest): readonly string[] {
   const recorded = lightSetEffect(request);

@@ -11,7 +11,7 @@ export type LightEntityId = {
   readonly value: string;
 };
 
-export type BrandResult<Value, Reason extends string> =
+type BrandResult<Value, Reason extends string> =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly reason: Reason };
 

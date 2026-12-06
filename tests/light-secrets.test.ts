@@ -1,5 +1,16 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import {
+  actionId,
+  clicks,
+  deckCore,
+  deviceId,
+  milliseconds,
+  plug,
+  valueOrThrow,
+} from "deck-kit";
+import type { DeckLog } from "deck-kit";
+import { fakeClock, fakeSurface } from "deck-kit/testing";
+import {
   chmodSync,
   mkdirSync,
   readFileSync,
@@ -7,14 +18,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { actionId, clicks } from "../plugin/brands.ts";
-import { DialEngine } from "../plugin/dial-engine.ts";
-import type { DeckActionCopy, DialEngineLog } from "../plugin/dial-engine.ts";
-import type { LightCard } from "../plugin/light-card.ts";
-import { lightConnector } from "../plugin/light-connector.ts";
-import type { LightLog } from "../plugin/light-connector.ts";
-import { lightCliRunner } from "../plugin/light-runtime.ts";
-import { brightnessPercent } from "../src/light-brands.ts";
+import type { CliOutcome } from "../plugin/connectors/kernel-envelope.ts";
+import { lightConnector } from "../plugin/connectors/light.ts";
+import { lightDial, lightDialId } from "../plugin/recipes/light-dial.ts";
 import { shouldSkipLoopback } from "./support/loopback-connect-probe.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -30,7 +36,7 @@ const loopbackTest = skipLoopback ? test.skip : test;
 async function scanOutputsOfASet(
   answerToTurnOn: number,
   expectedCause: string,
-) {
+): Promise<void> {
   const folder = testFolder("light-secrets-");
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -67,81 +73,78 @@ async function scanOutputsOfASet(
     );
 
     const cliOutputs: string[] = [];
-    const cliRunsInFlight: Array<Promise<unknown>> = [];
-    const runCli = async (
-      command: string,
-      args: ReadonlyArray<string>,
-    ): Promise<{ stdout: string }> => {
-      const child = Bun.spawn([command, ...args], {
-        env: {
-          PATH: process.env.PATH ?? "",
-          XDG_CONFIG_HOME: folder,
-          XDG_STATE_HOME: folder,
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      cliOutputs.push(stdout, stderr);
-      if (exitCode !== 0 && stdout.trim() === "") {
-        throw new Error(`exit-${String(exitCode)}`);
-      }
-      return { stdout };
-    };
-    const runner = lightCliRunner(process.execPath, cli, (command, args) => {
-      const run = runCli(command, args);
+    const cliRunsInFlight: Array<Promise<CliOutcome>> = [];
+    const runCli = (args: ReadonlyArray<string>): Promise<CliOutcome> => {
+      const run = (async (): Promise<CliOutcome> => {
+        const child = Bun.spawn(
+          [process.execPath, "--no-env-file", "run", cli, ...args],
+          {
+            env: {
+              PATH: process.env.PATH ?? "",
+              XDG_CONFIG_HOME: folder,
+              XDG_STATE_HOME: folder,
+            },
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
+        const [stdout, stderr] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+          child.exited,
+        ]);
+        cliOutputs.push(stdout, stderr);
+        return { kind: "exited", stdout };
+      })();
       cliRunsInFlight.push(run);
       return run;
-    });
-
-    const logs: string[] = [];
-    const saved: string[] = [];
-    const log = (event: DialEngineLog | LightLog): void => {
-      logs.push(JSON.stringify(event));
     };
-    const engine = new DialEngine(
-      { log, schedule: () => () => {} },
-      lightConnector({
-        read: runner.read,
-        set: runner.set,
-        log,
-      }),
-    );
-    const id = actionId("dial-2");
-    const delta = clicks(1);
-    if (!id.ok || !delta.ok) throw new Error("invalid test brands");
 
-    const copy: DeckActionCopy<LightCard> = {
-      id: id.value,
-      setFeedbackLayout: () => Promise.resolve(),
-      setFeedback: () => Promise.resolve(),
-      saveRemembered: (value) => {
-        saved.push(value);
-        return Promise.resolve();
+    const clock = fakeClock(1_000_000);
+    const surface = fakeSurface();
+    const logs: Array<DeckLog> = [];
+    const connector = lightConnector(runCli);
+    const core = deckCore(
+      {
+        surface: surface.surface,
+        open: () => Promise.resolve({ kind: "opened" }),
+        now: clock.now,
+        schedule: clock.schedule,
+        log: (entry) => {
+          logs.push(entry);
+        },
       },
-    };
+      {
+        holdAfter: valueOrThrow(milliseconds(500)),
+        staleAfterFailures: 2,
+      },
+      [plug(lightDialId, connector, lightDial)],
+    );
 
-    await engine.appear(copy);
-    await engine.turn(id.value, delta.value);
-    await Promise.allSettled(cliRunsInFlight);
-    const target = brightnessPercent(55);
-    if (!target.ok) throw new Error("invalid test brightness");
-    await runner.set({
-      roomName: "Study",
-      power: "on",
-      brightness: target.value,
+    const copyId = valueOrThrow(actionId("dial-2"));
+    await core.appear({
+      id: copyId,
+      device: valueOrThrow(deviceId("device-1")),
+      control: lightDialId,
+      saved: {},
     });
-    engine.disappear(id.value);
+    await core.input(copyId, {
+      kind: "turn",
+      clicks: valueOrThrow(clicks(1)),
+      dial: "released",
+    });
+    await Promise.allSettled(cliRunsInFlight);
+    core.stop();
 
-    const combined = [...cliOutputs, ...logs, ...saved].join("\n");
+    const combined = [
+      ...cliOutputs,
+      ...logs.map((entry) => JSON.stringify(entry)),
+      ...surface.saves.map((entry) => JSON.stringify(entry)),
+    ].join("\n");
     expect(combined).not.toContain(secretToken);
     expect(combined).not.toContain(secretAddress);
     expect(combined).not.toContain(secretLight);
-    expect(saved).toEqual([]);
+    expect(surface.saves).toEqual([]);
     expect(cliOutputs.join("\n")).toContain(expectedCause);
   } finally {
     void server.stop(true);

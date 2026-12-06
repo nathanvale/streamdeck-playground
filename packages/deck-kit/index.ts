@@ -1,10 +1,17 @@
 import * as brands from "./contract/brands.ts";
-import type * as pieces from "./contract/pieces.ts";
+import type * as piecesContract from "./contract/pieces.ts";
 import type * as recipes from "./contract/recipes.ts";
 import { deckCore as coreDeckCore } from "./core/deck-core.ts";
 import { parseDeckLogLine as coreParseDeckLogLine } from "./core/deck-log-line.ts";
 import { fieldOf as coreFieldOf } from "./core/field.ts";
-import { plug as corePlug } from "./core/plug.ts";
+import { plug as corePlug, plugKind as corePlugKind } from "./core/plug.ts";
+import {
+  ignore as pieceIgnore,
+  openLink as pieceOpenLink,
+  rememberByName as pieceRememberByName,
+  textStripCard as pieceTextStripCard,
+  withStale as pieceWithStale,
+} from "./pieces/pieces.ts";
 import { sdkAdapter as streamDeckSdkAdapter } from "./stream-deck/sdk-adapter.ts";
 
 export type {
@@ -12,14 +19,11 @@ export type {
   BrandResult,
   Bytes,
   CauseCode,
-  Clicks,
   CommitSha,
   ConnectorId,
   ControlId,
   DeviceId,
   DiagnosticsKey,
-  LayoutKey,
-  LayoutPath,
   LogFile,
   LogFolder,
   LogTime,
@@ -38,25 +42,43 @@ export type * from "./contract/surface.ts";
 export type { LightWatchLine } from "./contract/live-feed.ts";
 export type { SdkAdapter } from "./stream-deck/sdk-adapter.ts";
 
+export type Clicks = brands.Clicks;
+export type LayoutKey = brands.LayoutKey;
+export type LayoutPath = brands.LayoutPath;
 export type NoteLink = brands.NoteLink;
-export type NamedView = pieces.NamedView;
+export type NamedView = piecesContract.NamedView;
+export type DialRecipe<Shared, View> = recipes.DialRecipe<Shared, View>;
 export type Intent<Shared, View> = recipes.Intent<Shared, View>;
 export type KeyCard = recipes.KeyCard;
 export type KeyRecipe<Shared, View> = recipes.KeyRecipe<Shared, View>;
+export type NoView = recipes.NoView;
 export type SharedReading<Shared> = recipes.SharedReading<Shared>;
+export type StripCard = recipes.StripCard;
 export type ViewSlot<View> = recipes.ViewSlot<View>;
 
+export const actionId = brands.actionId;
 export const causeCode = brands.causeCode;
+export const clicks = brands.clicks;
 export const connectorId = brands.connectorId;
 export const controlId = brands.controlId;
+export const deviceId = brands.deviceId;
 export const diagnosticsKey = brands.diagnosticsKey;
+export const layoutKey = brands.layoutKey;
+export const layoutPath = brands.layoutPath;
 export const logTime = brands.logTime;
 export const milliseconds = brands.milliseconds;
 export const noteLink = brands.noteLink;
+export const stripCoordinate = brands.stripCoordinate;
 export const svgMarkup = brands.svgMarkup;
 export const valueOrThrow = brands.valueOrThrow;
 export const fieldOf = coreFieldOf;
 export const deckCore = coreDeckCore;
 export const parseDeckLogLine = coreParseDeckLogLine;
 export const plug = corePlug;
+export const plugKind = corePlugKind;
 export const sdkAdapter = streamDeckSdkAdapter;
+export const ignore = pieceIgnore;
+export const openLink = pieceOpenLink;
+export const rememberByName = pieceRememberByName;
+export const textStripCard = pieceTextStripCard;
+export const withStale = pieceWithStale;
