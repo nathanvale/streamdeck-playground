@@ -3,5 +3,6 @@
   "tokenReference": "op://example-vault/example-item/credential",
   "tokenWrapper": "/usr/local/bin/with-one-password-token",
   "roomName": "Study",
-  "roomLights": ["light.example_lamp"]
+  "roomLights": ["light.example_lamp"],
+  "airConditioner": "climate.example_ac"
 }

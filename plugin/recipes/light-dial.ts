@@ -3,18 +3,12 @@ import {
   ignore,
   layoutKey,
   layoutPath,
+  noView,
   textStripCard,
   valueOrThrow,
   withStale,
 } from "deck-kit";
-import type {
-  Clicks,
-  DialRecipe,
-  Intent,
-  NoView,
-  StripCard,
-  ViewSlot,
-} from "deck-kit";
+import type { Clicks, DialRecipe, Intent, NoView, StripCard } from "deck-kit";
 
 export type LightState =
   | { readonly roomName: string; readonly power: "off" }
@@ -38,12 +32,6 @@ const minBrightness = 1;
 const maxBrightness = 100;
 const normalStep = 5;
 const fineStep = 1;
-
-const noViewSlot: ViewSlot<NoView> = {
-  parse: () => ({ kind: "none" }),
-  save: () => ({}),
-  panel: { kind: "none" },
-};
 
 function clampBrightness(value: number): number {
   return Math.min(maxBrightness, Math.max(minBrightness, value));
@@ -144,7 +132,7 @@ function markStale(card: StripCard): StripCard {
 
 export const lightDial = {
   kind: "dial",
-  view: noViewSlot,
+  view: noView,
   turn: (state, _view, delta) => turnBy(state, delta, normalStep),
   pressedTurn: (state, _view, delta) => turnBy(state, delta, fineStep),
   press: pressLight,

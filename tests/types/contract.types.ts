@@ -15,9 +15,11 @@ import type {
   Milliseconds,
   NoView,
 } from "deck-kit";
+import { acConnector } from "../../plugin/connectors/ac.ts";
 import type { CliRun } from "../../plugin/connectors/cli-run.ts";
 import { lightConnector } from "../../plugin/connectors/light.ts";
 import { personKeyConnector } from "../../plugin/connectors/people.ts";
+import { acDial, acDialId } from "../../plugin/recipes/ac-dial.ts";
 import { lightDial, lightDialId } from "../../plugin/recipes/light-dial.ts";
 import type { LightState } from "../../plugin/recipes/light-dial.ts";
 import { peopleDial, peopleDialId } from "../../plugin/recipes/people-dial.ts";
@@ -44,10 +46,12 @@ const connector = valueOrThrow(connectorId("lights"));
 const why = "noFile";
 const people = personKeyConnector(run);
 const lights = lightConnector(run);
+const ac = acConnector(run);
 
 export const keyPlug = plug(personKeyId, people, personKey);
 export const peopleDialPlug = plug(peopleDialId, people, peopleDial);
 export const lightDialPlug = plug(lightDialId, lights, lightDial);
+export const acDialPlug = plug(acDialId, ac, acDial);
 
 export const recorded: CallTrace = {
   kind: "recorded",
@@ -72,6 +76,9 @@ export const wrongPlug = plug(personKeyId, lights, personKey);
 
 // @ts-expect-error: a Light dial recipe cannot plug into the People connector
 export const wrongDialPlug = plug(lightDialId, people, lightDial);
+
+// @ts-expect-error: an AC dial recipe cannot plug into the Light connector
+export const wrongAcDialPlug = plug(acDialId, lights, acDial);
 
 // @ts-expect-error: a recorded trace must carry its diagnostics key
 export const noKey: CallTrace = { kind: "recorded", causeCode: code };

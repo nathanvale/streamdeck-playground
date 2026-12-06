@@ -7,6 +7,7 @@ import { fieldOf as coreFieldOf } from "./core/field.ts";
 import { plug as corePlug, plugKind as corePlugKind } from "./core/plug.ts";
 import {
   ignore as pieceIgnore,
+  noView as pieceNoView,
   openLink as pieceOpenLink,
   rememberByName as pieceRememberByName,
   textStripCard as pieceTextStripCard,
@@ -78,6 +79,7 @@ export const plug = corePlug;
 export const plugKind = corePlugKind;
 export const sdkAdapter = streamDeckSdkAdapter;
 export const ignore = pieceIgnore;
+export const noView = pieceNoView;
 export const openLink = pieceOpenLink;
 export const rememberByName = pieceRememberByName;
 export const textStripCard = pieceTextStripCard;

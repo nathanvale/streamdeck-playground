@@ -1,0 +1,43 @@
+{
+  "contractVersion": "3.0.0",
+  "message": "Set target temperature to 22C.",
+  "availablePaths": [],
+  "result": {
+    "runId": "3c191907-0966-472f-9939-e215407768b7",
+    "data": {
+      "roomName": "Study",
+      "mode": "cool",
+      "targetTemperature": 22,
+      "maxTemperature": 30,
+      "temperatureStep": 1
+    },
+    "effects": {
+      "completed": ["ac.state"],
+      "remaining": [],
+      "uncertain": [],
+      "inventoryComplete": true
+    },
+    "outcome": "success",
+    "transactionState": "completed",
+    "failureClass": null,
+    "exitCode": 0,
+    "retryable": false,
+    "commandIdentity": "streamdeck-playground.ac-set",
+    "causeCode": "SUCCESS_COMPLETED",
+    "effectClass": "external",
+    "repairAction": null,
+    "next": {
+      "kind": "done"
+    }
+  },
+  "diagnostics": {
+    "status": "available",
+    "file": "/fixture-state/my-agent-dojo/streamdeck-playground/diagnostics/3c191907-0966-472f-9939-e215407768b7.jsonl",
+    "sinkFailure": null,
+    "droppedRecords": 0,
+    "unflushedRecords": 0,
+    "truncatedRecords": 0,
+    "countsComplete": true,
+    "closed": true
+  }
+}

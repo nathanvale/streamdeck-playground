@@ -7,6 +7,7 @@ import {
 } from "../../contract/brands.ts";
 import {
   ignore,
+  noView,
   openLink,
   rememberByName,
   textStripCard,
@@ -79,4 +80,11 @@ test("textStripCard builds a StripCard with the given layout and entries", () =>
     [titleKey, "Study"],
     [barKey, 65],
   ]);
+});
+
+test("noView ignores saved settings and saves an empty object", () => {
+  expect(noView.panel).toEqual({ kind: "none" });
+  expect(noView.parse({ anything: true })).toEqual({ kind: "none" });
+  expect(noView.parse(null)).toEqual({ kind: "none" });
+  expect(noView.save({ kind: "none" })).toEqual({});
 });

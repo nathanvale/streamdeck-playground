@@ -1,0 +1,28 @@
+{
+  "contractVersion": "3.0.0",
+  "message": "The deadline passed before the operation started. Its handler never ran.",
+  "availablePaths": [],
+  "result": {
+    "runId": "5029cb06-3e7d-4031-b68c-54c7cc4574e0",
+    "data": null,
+    "effects": {
+      "completed": [],
+      "remaining": [],
+      "uncertain": [],
+      "inventoryComplete": true
+    },
+    "outcome": "refused",
+    "transactionState": "unchanged",
+    "failureClass": "domain",
+    "exitCode": 3,
+    "retryable": false,
+    "commandIdentity": "streamdeck-playground.ac-set",
+    "causeCode": "DOMAIN_DEADLINE_BEFORE_START",
+    "effectClass": "external",
+    "repairAction": "Inspect the deadline and the input before deciding on a new run.",
+    "next": {
+      "kind": "instruction",
+      "text": "Inspect the deadline and the input, then explicitly decide whether to start a new run."
+    }
+  }
+}

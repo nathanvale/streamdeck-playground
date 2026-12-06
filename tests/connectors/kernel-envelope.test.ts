@@ -247,3 +247,26 @@ test("a deadline with transactionState completed, partial or unknown is an unkno
     expect(sent.kind).toBe("unknown");
   }
 });
+
+const acSetCommand = "streamdeck-playground.ac-set";
+
+test("recorded ac set envelopes map completed to landed, unchanged deadline to refused, and unknown deadline to unknown", () => {
+  const landed = sendOutcome(exited("ac-set-recorded"), acSetCommand);
+  expect(landed.kind).toBe("landed");
+  expect(landed.trace.kind).toBe("recorded");
+
+  const refused = sendOutcome(exited("ac-set-deadline-refused"), acSetCommand);
+  expect(refused).toEqual({
+    kind: "refused",
+    errorKind: "deadline",
+    trace: {
+      kind: "unrecorded",
+      causeCode: valueOrThrow(causeCode("DOMAIN_DEADLINE_BEFORE_START")),
+      why: "beforeHandler",
+    },
+  });
+
+  const unknown = sendOutcome(exited("ac-set-deadline-recorded"), acSetCommand);
+  expect(unknown.kind).toBe("unknown");
+  expect(unknown.trace.kind).toBe("recorded");
+});

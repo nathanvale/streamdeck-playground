@@ -42,6 +42,23 @@ _Avoid_: light knob, dimmer dial, brightness control
 The non-empty list of Home Assistant `light.` entity ids configured in the local setting for the **Light dial** to read and change together.
 _Avoid_: bulbs, lamps, room group
 
+**AC dial**:
+A **Deck action** on a **Dial** that switches the **Air conditioner** between cooling and off on a **Dial press** and changes its **Target temperature** by one **Temperature step** per **Click**, showing the room name, temperature and bar or "Off" on its **Strip segment**.
+A kind of **Deck action**.
+_Avoid_: climate dial, thermostat dial, AC knob
+
+**Air conditioner**:
+The single Home Assistant `climate.` entity id configured in the local setting for the **AC dial** to read and change.
+_Avoid_: AC unit, HVAC, climate device
+
+**Target temperature**:
+The desired cooling temperature in degrees Celsius sent to the **Air conditioner**, clamped from 16 degrees up to the entity's maximum temperature.
+_Avoid_: setpoint, desired temp, target temp
+
+**Temperature step**:
+The temperature change applied per **Click** of a **Turn** on the **AC dial**, taken from the entity's `target_temp_step` attribute or 1 degree when absent.
+_Avoid_: temp increment, degree step, tick size
+
 ## What they show
 
 **Waiting decision**:

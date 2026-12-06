@@ -98,29 +98,36 @@ export function readEnvelope(stdout: string): EnvelopeReading {
   };
 }
 
+const causeErrorKinds: ReadonlyMap<string, ConnectorErrorKind> = new Map([
+  ["DOMAIN_LIGHT_SETTING_MISSING", "setting"],
+  ["DOMAIN_LIGHT_SETTING_INVALID", "setting"],
+  ["DOMAIN_AC_SETTING_MISSING", "setting"],
+  ["DOMAIN_AC_SETTING_INVALID", "setting"],
+  ["DOMAIN_AC_ENTITY_MISSING", "setting"],
+  ["DOMAIN_LIGHT_TOKEN_UNAVAILABLE", "token"],
+  ["DOMAIN_AC_TOKEN_UNAVAILABLE", "token"],
+  ["DOMAIN_LIGHT_UNREACHABLE", "unreachable"],
+  ["DOMAIN_LIGHT_SET_UNCONFIRMED", "unreachable"],
+  ["DOMAIN_LIGHT_SET_HELD", "unreachable"],
+  ["DOMAIN_LIGHT_SET_UNRESOLVED", "unreachable"],
+  ["DOMAIN_LIGHT_SET_UNAVAILABLE", "unreachable"],
+  ["DOMAIN_LIGHT_PROGRAM_STOP", "unreachable"],
+  ["DOMAIN_AC_UNREACHABLE", "unreachable"],
+  ["DOMAIN_AC_SET_UNCONFIRMED", "unreachable"],
+  ["DOMAIN_AC_SET_HELD", "unreachable"],
+  ["DOMAIN_AC_SET_UNRESOLVED", "unreachable"],
+  ["DOMAIN_AC_SET_UNAVAILABLE", "unreachable"],
+  ["DOMAIN_AC_PROGRAM_STOP", "unreachable"],
+  ["DOMAIN_LIGHT_REFUSED", "refused"],
+  ["DOMAIN_AC_REFUSED", "refused"],
+]);
+
 function errorKindOf(
   code: CauseCode,
   fallback: ConnectorErrorKind,
 ): ConnectorErrorKind {
   if (code.startsWith("DOMAIN_DEADLINE_")) return "deadline";
-  switch (code) {
-    case "DOMAIN_LIGHT_SETTING_MISSING":
-    case "DOMAIN_LIGHT_SETTING_INVALID":
-      return "setting";
-    case "DOMAIN_LIGHT_TOKEN_UNAVAILABLE":
-      return "token";
-    case "DOMAIN_LIGHT_UNREACHABLE":
-    case "DOMAIN_LIGHT_SET_UNCONFIRMED":
-    case "DOMAIN_LIGHT_SET_HELD":
-    case "DOMAIN_LIGHT_SET_UNRESOLVED":
-    case "DOMAIN_LIGHT_SET_UNAVAILABLE":
-    case "DOMAIN_LIGHT_PROGRAM_STOP":
-      return "unreachable";
-    case "DOMAIN_LIGHT_REFUSED":
-      return "refused";
-    default:
-      return fallback;
-  }
+  return causeErrorKinds.get(code) ?? fallback;
 }
 
 function readOfEnvelope(stdout: string, command: string): EnvelopeRead {
