@@ -1,0 +1,12 @@
+{
+  "packages/deck-kit/tests/deck-core.test.ts": {
+    "lifetime": "temporary",
+    "reason": "over the limit before the template upgrade to 3219003",
+    "tokens": 5382
+  },
+  "tests/planted-faults.json": {
+    "lifetime": "temporary",
+    "reason": "over the limit before the template upgrade to 3219003",
+    "tokens": 16020
+  }
+}
