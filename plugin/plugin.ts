@@ -11,9 +11,15 @@ if (!bunPath || !cliPath) throw new Error("feed-build-config");
 const adapter = sdkAdapter((link) => openNote(link));
 const deckLogger = streamDeck.logger.createScope("deck");
 const run = bunCliRun(bunPath, cliPath);
-const plugs = wikiDeckPlugs(run, (entry) => {
-  deckLogger.info(JSON.stringify(entry));
-});
+const plugs = wikiDeckPlugs(
+  run,
+  (entry) => {
+    deckLogger.info(JSON.stringify(entry));
+  },
+  (entry) => {
+    deckLogger.info(JSON.stringify(entry));
+  },
+);
 adapter.connect(
   deckCore(
     adapter.ports,

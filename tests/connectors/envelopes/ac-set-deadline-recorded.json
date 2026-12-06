@@ -1,0 +1,45 @@
+{
+  "contractVersion": "3.0.0",
+  "message": "The deadline passed after the operation started.",
+  "availablePaths": [],
+  "result": {
+    "runId": "b65c63c1-51d6-40d7-9e00-bf69e162591e",
+    "data": null,
+    "effects": {
+      "completed": [],
+      "remaining": [],
+      "uncertain": ["ac.state"],
+      "inventoryComplete": true
+    },
+    "outcome": "failed",
+    "transactionState": "unknown",
+    "failureClass": "domain",
+    "exitCode": 3,
+    "retryable": false,
+    "commandIdentity": "streamdeck-playground.ac-set",
+    "causeCode": "DOMAIN_DEADLINE_UNKNOWN",
+    "effectClass": "external",
+    "repairAction": "Inspect the command, its input and independently observable resource before a new run.",
+    "handoff": {
+      "owner": "operator",
+      "reason": "Inspect result production and independently confirmed effects.",
+      "inspect": [
+        {
+          "kind": "command",
+          "command": "streamdeck-playground.light-read",
+          "args": []
+        }
+      ]
+    }
+  },
+  "diagnostics": {
+    "status": "available",
+    "file": "/fixture-state/my-agent-dojo/streamdeck-playground/diagnostics/b65c63c1-51d6-40d7-9e00-bf69e162591e.jsonl",
+    "sinkFailure": null,
+    "droppedRecords": 0,
+    "unflushedRecords": 0,
+    "truncatedRecords": 0,
+    "countsComplete": true,
+    "closed": true
+  }
+}

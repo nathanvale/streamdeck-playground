@@ -73,6 +73,26 @@
           "Image": "images/people"
         }
       ]
+    },
+    {
+      "Name": "AC dial",
+      "UUID": "com.example.wikideck.ac",
+      "Icon": "images/wiki-deck",
+      "Tooltip": "Press to switch cooling on or off. Turn to set the Target temperature.",
+      "Controllers": ["Encoder"],
+      "States": [
+        {
+          "Image": "images/wiki-deck",
+          "TitleAlignment": "middle"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/ac-card.json",
+        "TriggerDescription": {
+          "Push": "Switch cooling on or off",
+          "Rotate": "Adjust target temperature"
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,58 @@
+{
+  "id": "ac-card",
+  "controller": "Encoder",
+  "items": [
+    {
+      "key": "room",
+      "type": "text",
+      "rect": [10, 6, 180, 26],
+      "zOrder": 0,
+      "value": "",
+      "alignment": "left",
+      "font": {
+        "size": 18,
+        "weight": 700
+      },
+      "color": "#ffffff",
+      "text-overflow": "ellipsis"
+    },
+    {
+      "key": "level",
+      "type": "text",
+      "rect": [10, 34, 180, 28],
+      "zOrder": 0,
+      "value": "",
+      "alignment": "left",
+      "font": {
+        "size": 22,
+        "weight": 700
+      },
+      "color": "#ffffff",
+      "text-overflow": "ellipsis"
+    },
+    {
+      "key": "bar",
+      "type": "bar",
+      "rect": [10, 66, 180, 12],
+      "zOrder": 0,
+      "value": 0,
+      "bar_bg_c": "#333333",
+      "bar_fill_c": "#5bc0eb",
+      "border_w": 0
+    },
+    {
+      "key": "status",
+      "type": "text",
+      "rect": [10, 82, 180, 16],
+      "zOrder": 0,
+      "value": "",
+      "alignment": "left",
+      "font": {
+        "size": 12,
+        "weight": 400
+      },
+      "color": "#bbbbbb",
+      "text-overflow": "ellipsis"
+    }
+  ]
+}
