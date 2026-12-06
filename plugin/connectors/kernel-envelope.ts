@@ -14,6 +14,7 @@ type EnvelopeAnswer = {
   readonly causeCode: CauseCode;
   readonly commandIdentity: string;
   readonly outcome: string;
+  readonly transactionState: string | undefined;
   readonly data: unknown;
   readonly trace: AnsweredTrace;
 };
@@ -29,6 +30,19 @@ type EnvelopeRead =
       readonly kind: ConnectorErrorKind;
       readonly trace: CallTrace;
     };
+
+type EnvelopeSend =
+  | {
+      readonly kind: "landed";
+      readonly data: unknown;
+      readonly trace: AnsweredTrace;
+    }
+  | {
+      readonly kind: "refused";
+      readonly errorKind: ConnectorErrorKind;
+      readonly trace: CallTrace;
+    }
+  | { readonly kind: "unknown"; readonly trace: CallTrace };
 
 const noEnvelope: EnvelopeReading = {
   kind: "noAnswer",
@@ -61,6 +75,7 @@ export function readEnvelope(stdout: string): EnvelopeReading {
   const code = fieldOf(result, "causeCode");
   const commandIdentity = fieldOf(result, "commandIdentity");
   const outcome = fieldOf(result, "outcome");
+  const transactionState = fieldOf(result, "transactionState");
   if (
     typeof code !== "string" ||
     typeof commandIdentity !== "string" ||
@@ -75,14 +90,37 @@ export function readEnvelope(stdout: string): EnvelopeReading {
       causeCode: branded.value,
       commandIdentity,
       outcome,
+      transactionState:
+        typeof transactionState === "string" ? transactionState : undefined,
       data: fieldOf(result, "data"),
       trace: recordOf(fieldOf(parsed, "diagnostics"), branded.value),
     },
   };
 }
 
-function failureKind(code: CauseCode): ConnectorErrorKind {
-  return code.startsWith("DOMAIN_DEADLINE_") ? "deadline" : "feed";
+function errorKindOf(
+  code: CauseCode,
+  fallback: ConnectorErrorKind,
+): ConnectorErrorKind {
+  if (code.startsWith("DOMAIN_DEADLINE_")) return "deadline";
+  switch (code) {
+    case "DOMAIN_LIGHT_SETTING_MISSING":
+    case "DOMAIN_LIGHT_SETTING_INVALID":
+      return "setting";
+    case "DOMAIN_LIGHT_TOKEN_UNAVAILABLE":
+      return "token";
+    case "DOMAIN_LIGHT_UNREACHABLE":
+    case "DOMAIN_LIGHT_SET_UNCONFIRMED":
+    case "DOMAIN_LIGHT_SET_HELD":
+    case "DOMAIN_LIGHT_SET_UNRESOLVED":
+    case "DOMAIN_LIGHT_SET_UNAVAILABLE":
+    case "DOMAIN_LIGHT_PROGRAM_STOP":
+      return "unreachable";
+    case "DOMAIN_LIGHT_REFUSED":
+      return "refused";
+    default:
+      return fallback;
+  }
 }
 
 function readOfEnvelope(stdout: string, command: string): EnvelopeRead {
@@ -94,7 +132,7 @@ function readOfEnvelope(stdout: string, command: string): EnvelopeRead {
     return { ok: true, data: answer.data, trace: answer.trace };
   return {
     ok: false,
-    kind: failureKind(answer.causeCode),
+    kind: errorKindOf(answer.causeCode, "feed"),
     trace: answer.trace,
   };
 }
@@ -122,6 +160,50 @@ export function readOutcome(
       return {
         ok: false,
         kind: "unreachable",
+        trace: { kind: "noAnswer", why: "noEnvelope" },
+      };
+    default:
+      return outcome satisfies never;
+  }
+}
+
+function sendOfEnvelope(stdout: string, command: string): EnvelopeSend {
+  const reading = readEnvelope(stdout);
+  if (reading.kind === "noAnswer")
+    return { kind: "unknown", trace: reading.trace };
+  const { answer } = reading;
+  if (answer.outcome === "success" && answer.commandIdentity === command)
+    return { kind: "landed", data: answer.data, trace: answer.trace };
+  if (answer.transactionState === "unchanged")
+    return {
+      kind: "refused",
+      errorKind: errorKindOf(answer.causeCode, "refused"),
+      trace: answer.trace,
+    };
+  return { kind: "unknown", trace: answer.trace };
+}
+
+export function sendOutcome(
+  outcome: CliOutcome,
+  command: string,
+): EnvelopeSend {
+  switch (outcome.kind) {
+    case "exited":
+      return sendOfEnvelope(outcome.stdout, command);
+    case "killed":
+      return {
+        kind: "unknown",
+        trace: { kind: "noAnswer", why: "timeout" },
+      };
+    case "oversized":
+      return {
+        kind: "unknown",
+        trace: { kind: "noAnswer", why: "noEnvelope" },
+      };
+    case "failedToStart":
+      return {
+        kind: "refused",
+        errorKind: "unreachable",
         trace: { kind: "noAnswer", why: "noEnvelope" },
       };
     default:

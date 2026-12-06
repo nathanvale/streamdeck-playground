@@ -25,6 +25,11 @@ export const lightCauses = {
     outcome: "failed",
     transactionState: "unknown",
   },
+  DOMAIN_LIGHT_PROGRAM_STOP: {
+    ...handoffRow,
+    outcome: "failed",
+    transactionState: "unchanged",
+  },
 } as const satisfies CauseTable;
 
 export const lightCauseTable = {
@@ -40,8 +45,12 @@ export function buildLightRead(
     identity: "streamdeck-playground.light-read",
     route: ["light", "read"],
     summary: "Read the Room lights state from Home Assistant as JSON.",
-    input: noInput,
-    capabilities: { programs: true },
+    input: {
+      ...noInput,
+      deadlineSupported: true,
+    },
+    capabilities: { programs: true, diagnostics: true },
+    programStopCause: "DOMAIN_LIGHT_PROGRAM_STOP",
     stations: [
       station(lightCauseTable, {
         ...stationWords,
@@ -135,14 +144,41 @@ export function buildLightRead(
         },
         independentObservable: "streamdeck-playground.light-read:refused",
       }),
+      station(lightCauseTable, {
+        ...stationWords,
+        commandIdentity: "streamdeck-playground.light-read",
+        causeCode: "DOMAIN_LIGHT_PROGRAM_STOP",
+        trigger: "The 1Password token wrapper was stopped by the deadline.",
+        repairAction:
+          "Check why the token wrapper hung, then run light read again.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "The token wrapper did not finish before the deadline.",
+            inspect: [
+              {
+                kind: "instruction",
+                text: "Verify tokenWrapper in light-dial.json responds promptly, then run light read again.",
+              },
+            ],
+          },
+        },
+        independentObservable: "streamdeck-playground.light-read:program-stop",
+      }),
     ],
     run: async (_input, context) => {
+      context.diagnostics.record("light.read.start", {});
       const prepared = await prepareLightCall(
         environment,
         context.programs,
         parsePath,
       );
       if (!prepared.ok) {
+        context.diagnostics.record(
+          "light.read.prepared",
+          { ok: false, causeCode: prepared.causeCode },
+          "warning",
+        );
         return context.result(
           {
             commandIdentity: "streamdeck-playground.light-read",
@@ -157,6 +193,11 @@ export function buildLightRead(
           reading.kind === "unreachable"
             ? "DOMAIN_LIGHT_UNREACHABLE"
             : "DOMAIN_LIGHT_REFUSED";
+        context.diagnostics.record(
+          "light.read.result",
+          { ok: false, causeCode },
+          "warning",
+        );
         return context.result(
           { commandIdentity: "streamdeck-playground.light-read", causeCode },
           {
@@ -169,6 +210,10 @@ export function buildLightRead(
           },
         );
       }
+      context.diagnostics.record("light.read.result", {
+        ok: true,
+        power: reading.output.power,
+      });
       const summary =
         reading.output.power === "off"
           ? "Off."

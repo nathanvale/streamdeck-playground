@@ -1,0 +1,41 @@
+{
+  "contractVersion": "3.0.0",
+  "message": "Set brightness to 55%.",
+  "availablePaths": [],
+  "result": {
+    "runId": "cafbcd07-27e9-4d9e-a067-0416b2c608fb",
+    "data": {
+      "roomName": "Study",
+      "power": "on",
+      "brightnessPercent": 55
+    },
+    "effects": {
+      "completed": ["light.state"],
+      "remaining": [],
+      "uncertain": [],
+      "inventoryComplete": true
+    },
+    "outcome": "success",
+    "transactionState": "completed",
+    "failureClass": null,
+    "exitCode": 0,
+    "retryable": false,
+    "commandIdentity": "streamdeck-playground.light-set",
+    "causeCode": "SUCCESS_COMPLETED",
+    "effectClass": "external",
+    "repairAction": null,
+    "next": {
+      "kind": "done"
+    }
+  },
+  "diagnostics": {
+    "status": "available",
+    "file": "/fixture-state/my-agent-dojo/streamdeck-playground/diagnostics/cafbcd07-27e9-4d9e-a067-0416b2c608fb.jsonl",
+    "sinkFailure": null,
+    "droppedRecords": 0,
+    "unflushedRecords": 0,
+    "truncatedRecords": 0,
+    "countsComplete": true,
+    "closed": true
+  }
+}
