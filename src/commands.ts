@@ -3,6 +3,8 @@ import { command, commonCauses, contractFor, station } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { join } from "node:path";
+import { acCauses, buildAcRead } from "./ac-read.ts";
+import { buildAcSet } from "./ac-set.ts";
 import {
   noEffects,
   noInput,
@@ -19,6 +21,7 @@ const causes = {
   DOMAIN_PEOPLE_ROSTER_FILE_MISSING: refusedRow,
   DOMAIN_PEOPLE_ROSTER_MALFORMED: refusedRow,
   ...lightCauses,
+  ...acCauses,
 } as const satisfies CauseTable;
 
 const committedRosterFile = join(
@@ -180,6 +183,8 @@ function buildCommands(
     people,
     buildLightRead(environment, parsePath),
     buildLightSet(environment, parsePath, lightState),
+    buildAcRead(environment, parsePath),
+    buildAcSet(environment, parsePath, lightState),
   ] as const;
 }
 

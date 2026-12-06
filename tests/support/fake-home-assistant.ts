@@ -8,6 +8,13 @@ type FakeLight = {
   brightness: number;
 };
 
+type FakeClimate = {
+  state: "cool" | "off";
+  temperature: number;
+  maxTemp: number;
+  targetTempStep?: number;
+};
+
 type TurnOnCall = {
   readonly entity_id: unknown;
   readonly brightness_pct: unknown;
@@ -17,13 +24,26 @@ type TurnOffCall = {
   readonly entity_id: unknown;
 };
 
+type HvacModeCall = {
+  readonly entity_id: unknown;
+  readonly hvac_mode: unknown;
+};
+
+type SetTemperatureCall = {
+  readonly entity_id: unknown;
+  readonly temperature: unknown;
+};
+
 export type FakeHomeAssistant = {
   readonly url: string;
   readonly lights: Map<string, FakeLight>;
+  readonly climates: Map<string, FakeClimate>;
   readonly authHeaders: string[];
   readonly turnOnCalls: TurnOnCall[];
   readonly turnOnPayloads: unknown[];
   readonly turnOffCalls: TurnOffCall[];
+  readonly hvacModeCalls: HvacModeCall[];
+  readonly setTemperatureCalls: SetTemperatureCall[];
   setFailStatus: (status: number | undefined) => void;
   setSilentTurnOn: (silent: boolean) => void;
   close: () => void;
@@ -31,20 +51,35 @@ export type FakeHomeAssistant = {
 
 function handleGetState(
   lights: Map<string, FakeLight>,
+  climates: Map<string, FakeClimate>,
   pathname: string,
 ): Response {
   const entityId = decodeURIComponent(pathname.slice("/api/states/".length));
   const found = lights.get(entityId);
-  if (!found) {
-    return new Response(JSON.stringify({ message: "not found" }), {
-      status: 404,
-      headers: { "content-type": "application/json" },
+  if (found) {
+    return Response.json({
+      entity_id: entityId,
+      state: found.state,
+      attributes: found.state === "on" ? { brightness: found.brightness } : {},
     });
   }
-  return Response.json({
-    entity_id: entityId,
-    state: found.state,
-    attributes: found.state === "on" ? { brightness: found.brightness } : {},
+  const climate = climates.get(entityId);
+  if (climate) {
+    return Response.json({
+      entity_id: entityId,
+      state: climate.state,
+      attributes: {
+        temperature: climate.temperature,
+        max_temp: climate.maxTemp,
+        ...(climate.targetTempStep === undefined
+          ? {}
+          : { target_temp_step: climate.targetTempStep }),
+      },
+    });
+  }
+  return new Response(JSON.stringify({ message: "not found" }), {
+    status: 404,
+    headers: { "content-type": "application/json" },
   });
 }
 
@@ -108,14 +143,62 @@ async function handleTurnOff(
   return Response.json([]);
 }
 
+async function handleSetHvacMode(
+  climates: Map<string, FakeClimate>,
+  hvacModeCalls: HvacModeCall[],
+  request: Request,
+): Promise<Response> {
+  const body: unknown = await request.json();
+  const isObj = typeof body === "object" && body !== null;
+  const entityId: unknown = isObj ? Reflect.get(body, "entity_id") : undefined;
+  const hvacMode: unknown = isObj ? Reflect.get(body, "hvac_mode") : undefined;
+  hvacModeCalls.push({ entity_id: entityId, hvac_mode: hvacMode });
+  if (hvacMode === "cool" || hvacMode === "off") {
+    for (const id of collectEntityIds(entityId)) {
+      const existing = climates.get(id);
+      if (existing) {
+        climates.set(id, { ...existing, state: hvacMode });
+      }
+    }
+  }
+  return Response.json([]);
+}
+
+async function handleSetTemperature(
+  climates: Map<string, FakeClimate>,
+  setTemperatureCalls: SetTemperatureCall[],
+  request: Request,
+): Promise<Response> {
+  const body: unknown = await request.json();
+  const isObj = typeof body === "object" && body !== null;
+  const entityId: unknown = isObj ? Reflect.get(body, "entity_id") : undefined;
+  const temperature: unknown = isObj
+    ? Reflect.get(body, "temperature")
+    : undefined;
+  setTemperatureCalls.push({ entity_id: entityId, temperature });
+  if (typeof temperature === "number") {
+    for (const id of collectEntityIds(entityId)) {
+      const existing = climates.get(id);
+      if (existing) {
+        climates.set(id, { ...existing, temperature });
+      }
+    }
+  }
+  return Response.json([]);
+}
+
 export function startFakeHomeAssistant(
   initial: Record<string, FakeLight>,
+  initialClimate: Record<string, FakeClimate> = {},
 ): FakeHomeAssistant {
   const lights = new Map<string, FakeLight>(Object.entries(initial));
+  const climates = new Map<string, FakeClimate>(Object.entries(initialClimate));
   const authHeaders: string[] = [];
   const turnOnCalls: TurnOnCall[] = [];
   const turnOnPayloads: unknown[] = [];
   const turnOffCalls: TurnOffCall[] = [];
+  const hvacModeCalls: HvacModeCall[] = [];
+  const setTemperatureCalls: SetTemperatureCall[] = [];
   let failStatus: number | undefined;
   let silentTurnOn = false;
 
@@ -133,7 +216,7 @@ export function startFakeHomeAssistant(
       }
       const pathname = new URL(request.url).pathname;
       if (request.method === "GET" && pathname.startsWith("/api/states/")) {
-        return handleGetState(lights, pathname);
+        return handleGetState(lights, climates, pathname);
       }
       if (
         request.method === "POST" &&
@@ -149,6 +232,20 @@ export function startFakeHomeAssistant(
         if (silentTurnOn) return new Promise<Response>(() => {});
         return handleTurnOff(lights, turnOffCalls, request);
       }
+      if (
+        request.method === "POST" &&
+        pathname === "/api/services/climate/set_hvac_mode"
+      ) {
+        if (silentTurnOn) return new Promise<Response>(() => {});
+        return handleSetHvacMode(climates, hvacModeCalls, request);
+      }
+      if (
+        request.method === "POST" &&
+        pathname === "/api/services/climate/set_temperature"
+      ) {
+        if (silentTurnOn) return new Promise<Response>(() => {});
+        return handleSetTemperature(climates, setTemperatureCalls, request);
+      }
       return new Response("not found", { status: 404 });
     },
   });
@@ -156,10 +253,13 @@ export function startFakeHomeAssistant(
   return {
     url: `http://127.0.0.1:${String(server.port)}`,
     lights,
+    climates,
     authHeaders,
     turnOnCalls,
     turnOnPayloads,
     turnOffCalls,
+    hvacModeCalls,
+    setTemperatureCalls,
     setFailStatus: (status) => {
       failStatus = status;
     },
