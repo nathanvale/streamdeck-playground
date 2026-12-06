@@ -404,3 +404,94 @@ test("leaving and reappearing during a send keeps at most one send in flight", a
   expect(rigged.connector.maxInFlightSends()).toBe(1);
   rigged.core.stop();
 });
+
+async function turnDuringUnknownRedraw(
+  rigged: ReturnType<typeof dialRig>,
+  copyId: ReturnType<typeof dialCopy>["id"],
+  delta: number,
+): Promise<void> {
+  rigged.surface.hold.drawStrip = true;
+  rigged.connector.unknownSend(timeoutTrace);
+  await settle();
+  const turning = rigged.core.input(copyId, turnInput(delta));
+  await settle();
+  rigged.surface.hold.drawStrip = false;
+  rigged.surface.release();
+  await turning;
+  await settle();
+}
+
+test("an unknown send followed by a refused queued Turn still reconciles with a read", async () => {
+  const rigged = dialRig();
+  const copyA = await rigged.placed();
+  expect(rigged.connector.fetches()).toBe(1);
+
+  await rigged.core.input(copyA.id, turnInput(1));
+  expect(rigged.connector.sent).toEqual([{ level: 25, label: "v25" }]);
+
+  await turnDuringUnknownRedraw(rigged, copyA.id, 2);
+  expect(rigged.connector.sent).toEqual([
+    { level: 25, label: "v25" },
+    { level: 30, label: "v30" },
+  ]);
+  expect(rigged.connector.fetches()).toBe(1);
+
+  rigged.connector.answer({ ok: true, data: { level: 35, label: "real35" } });
+  rigged.connector.refuseSend("refused", recordedTrace);
+  await settle();
+
+  expect(rigged.connector.fetches()).toBe(2);
+  expect(rigged.shownLabel(copyA.id)).toBe("real35");
+  expect(rigged.surface.signals).toEqual([
+    { copy: copyA.id, signal: "warning" },
+  ]);
+  rigged.core.stop();
+});
+
+test("a Turn during the reconciliation read followed by a refused send reads again", async () => {
+  const rigged = dialRig();
+  const copyA = await rigged.placed();
+  expect(rigged.connector.fetches()).toBe(1);
+
+  await rigged.core.input(copyA.id, turnInput(1));
+  rigged.connector.unknownSend(timeoutTrace);
+  await settle();
+  expect(rigged.connector.fetches()).toBe(2);
+  expect(rigged.connector.waiting()).toBe(1);
+
+  await rigged.core.input(copyA.id, turnInput(2));
+  expect(rigged.connector.sent).toEqual([
+    { level: 25, label: "v25" },
+    { level: 30, label: "v30" },
+  ]);
+
+  rigged.connector.land({ level: 40, label: "dropped40" });
+  await settle();
+  expect(rigged.shownLabel(copyA.id)).toBe("v30");
+
+  rigged.connector.answer({ ok: true, data: { level: 35, label: "real35" } });
+  rigged.connector.refuseSend("refused", recordedTrace);
+  await settle();
+
+  expect(rigged.connector.fetches()).toBe(3);
+  expect(rigged.shownLabel(copyA.id)).toBe("real35");
+  expect(rigged.connector.waiting()).toBe(0);
+  rigged.core.stop();
+});
+
+test("an unknown send followed by a landed queued Turn shows the landed state without an extra read", async () => {
+  const rigged = dialRig();
+  const copyA = await rigged.placed();
+  expect(rigged.connector.fetches()).toBe(1);
+
+  await rigged.core.input(copyA.id, turnInput(1));
+  await turnDuringUnknownRedraw(rigged, copyA.id, 2);
+
+  rigged.connector.landSend({ level: 30, label: "real30" });
+  await settle();
+
+  expect(rigged.shownLabel(copyA.id)).toBe("real30");
+  expect(rigged.connector.fetches()).toBe(1);
+  expect(rigged.connector.waiting()).toBe(0);
+  rigged.core.stop();
+});

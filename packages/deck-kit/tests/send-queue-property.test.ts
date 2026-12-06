@@ -71,6 +71,8 @@ async function settleWithOptionalHold(
   if (!holdDraw) {
     settleRandomOutcome(rigged, rng.below(3), state);
     await settle();
+    if (rigged.connector.waiting() > 0 && rng.below(2) === 1)
+      await applyRandomTurn(rigged, copyId, rng, state);
     await finishWaitingReads(rigged, state);
     return;
   }
@@ -84,6 +86,21 @@ async function settleWithOptionalHold(
   await turning;
   await settle();
   await finishWaitingReads(rigged, state);
+}
+
+function assertReconciledWhenIdle(rigged: ReturnType<typeof dialRig>): void {
+  if (rigged.connector.waitingSends() > 0 || rigged.connector.waiting() > 0)
+    return;
+  const lastUnknown = rigged.logs.findLastIndex(
+    (entry) => entry.kind === "sendUnknown",
+  );
+  if (lastUnknown === -1) return;
+  const reconciled = rigged.logs
+    .slice(lastUnknown + 1)
+    .some(
+      (entry) => entry.kind === "readLanded" || entry.kind === "sendLanded",
+    );
+  expect(reconciled).toBe(true);
 }
 
 async function drainRemainingSends(
@@ -114,13 +131,16 @@ async function runSendQueueSeed(seed: number): Promise<void> {
     }
     expect(rigged.shownLabel(copyA.id)).toBe(`v${String(state.shown)}`);
     expect(rigged.connector.maxInFlightSends()).toBeLessThanOrEqual(1);
+    assertReconciledWhenIdle(rigged);
   }
   await drainRemainingSends(rigged, state);
+  await finishWaitingReads(rigged, state);
   expect(state.real).toBe(state.shown);
   expect(rigged.shownLabel(copyA.id)).toBe(`v${String(state.shown)}`);
+  assertReconciledWhenIdle(rigged);
   rigged.core.stop();
 }
 
-test("property: for any sequence of Clicks and send outcomes, at most one send is in flight per Connector, the shown target equals the latest target, and after a refused or unknown send the shown state equals the last real state", async () => {
+test("property: for any sequence of Clicks and send outcomes, at most one send is in flight per Connector, the shown target equals the latest target, and after a refused or unknown send the shown state equals the last real state, and every unknown send reconciles once idle", async () => {
   for (let seed = 1; seed <= 40; seed += 1) await runSendQueueSeed(seed);
 });

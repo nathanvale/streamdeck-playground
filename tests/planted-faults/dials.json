@@ -4,7 +4,7 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
-        "find": "    if (this.#queued !== undefined) {\n      const queued = this.#queued;\n      this.#queued = undefined;\n      return { current: queued, shouldRead: false };\n    }",
+        "find": "    if (this.#queued !== undefined) {\n      const queued = this.#queued;\n      this.#queued = undefined;\n      return queued;\n    }",
         "replace": ""
       }
     ],
@@ -119,5 +119,19 @@
     ],
     "tests": ["tests/manifest-plugs.test.ts"],
     "red": ["every manifest action has a Plug of the same kind"]
+  },
+  {
+    "id": "unknown-then-queued-skips-read",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/lane.ts",
+        "find": "        this.#readPending = true;\n",
+        "replace": ""
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/send-queue.test.ts"],
+    "red": [
+      "an unknown send followed by a refused queued Turn still reconciles with a read"
+    ]
   }
 ]

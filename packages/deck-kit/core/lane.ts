@@ -25,10 +25,6 @@ type SendRequest<Shared> = {
   readonly warn: () => Promise<void>;
 };
 type PollRead<Shared> = Extract<ReadMode<Shared>, { kind: "poll" }>;
-type SendStep<Shared> =
-  | { readonly kind: "next"; readonly request: SendRequest<Shared> }
-  | { readonly kind: "read" }
-  | { readonly kind: "done" };
 
 const rejectedRead: ConnectorResult<never> = {
   ok: false,
@@ -54,6 +50,7 @@ export class Lane<Shared> implements LaneBase {
   #sendEpoch = 0;
   #running = false;
   #sending = false;
+  #readPending = false;
   #queued: SendRequest<Shared> | undefined;
   #cancel: (() => void) | undefined;
   #inflight: Promise<void> | undefined;
@@ -86,6 +83,7 @@ export class Lane<Shared> implements LaneBase {
     this.#running = false;
     this.#sending = false;
     this.#queued = undefined;
+    this.#readPending = false;
     this.#generation += 1;
     this.#cancel?.();
     this.#cancel = undefined;
@@ -117,6 +115,7 @@ export class Lane<Shared> implements LaneBase {
   #start(): void {
     this.#running = true;
     this.#generation += 1;
+    this.#readPending = false;
     this.#failures = 0;
     this.#realState = undefined;
     this.reading = { kind: "unread" };
@@ -201,18 +200,16 @@ export class Lane<Shared> implements LaneBase {
     return queued ?? fallback;
   }
 
-  #nextFromStep(step: SendStep<Shared>): {
-    readonly current: SendRequest<Shared> | undefined;
-    readonly shouldRead: boolean;
-  } {
-    if (step.kind === "next")
-      return { current: step.request, shouldRead: false };
+  #nextFromStep(
+    next: SendRequest<Shared> | undefined,
+  ): SendRequest<Shared> | undefined {
+    if (next !== undefined) return next;
     if (this.#queued !== undefined) {
       const queued = this.#queued;
       this.#queued = undefined;
-      return { current: queued, shouldRead: false };
+      return queued;
     }
-    return { current: undefined, shouldRead: step.kind === "read" };
+    return undefined;
   }
 
   async #drainSend(
@@ -220,7 +217,6 @@ export class Lane<Shared> implements LaneBase {
     generation: number,
   ): Promise<void> {
     let current: SendRequest<Shared> | undefined = initial;
-    let shouldRead = false;
     try {
       while (current !== undefined && this.#current(generation)) {
         if (!(await this.#awaitInFlightSend(generation))) return;
@@ -231,26 +227,26 @@ export class Lane<Shared> implements LaneBase {
         if (!this.#current(generation)) return;
         const took = elapsed(startedAt, this.#ports.now());
         this.#sendEpoch += 1;
-        const step = await this.#settleSend(active, outcome, took);
+        const next = await this.#settleSend(active, outcome, took);
         if (!this.#current(generation)) return;
-        const next = this.#nextFromStep(step);
-        current = next.current;
-        shouldRead = next.shouldRead;
+        current = this.#nextFromStep(next);
       }
     } finally {
       if (this.#generation === generation) this.#sending = false;
     }
-    if (shouldRead && this.#current(generation)) await this.#read(generation);
+    if (this.#readPending && this.#current(generation))
+      await this.#read(generation);
   }
 
   async #settleSend(
     active: SendRequest<Shared>,
     outcome: SendOutcome<Shared>,
     took: Milliseconds,
-  ): Promise<SendStep<Shared>> {
+  ): Promise<SendRequest<Shared> | undefined> {
     const id: ConnectorId = this.connector.id;
     switch (outcome.kind) {
       case "landed": {
+        this.#readPending = false;
         this.#ports.log({
           kind: "sendLanded",
           connector: id,
@@ -260,7 +256,7 @@ export class Lane<Shared> implements LaneBase {
         this.#realState = outcome.state;
         const queued = this.#queued;
         this.#queued = undefined;
-        if (queued !== undefined) return { kind: "next", request: queued };
+        if (queued !== undefined) return queued;
         const before = this.reading;
         this.#failures = 0;
         this.reading = {
@@ -274,7 +270,7 @@ export class Lane<Shared> implements LaneBase {
         )
           this.#ports.log({ kind: "wentFresh", connector: id });
         await this.#redrawAll();
-        return { kind: "done" };
+        return undefined;
       }
       case "refused": {
         this.#ports.log({
@@ -289,9 +285,10 @@ export class Lane<Shared> implements LaneBase {
         this.#restoreRealState();
         await this.#redrawAll();
         await active.warn();
-        return { kind: "done" };
+        return undefined;
       }
       case "unknown": {
+        this.#readPending = true;
         this.#ports.log({
           kind: "sendUnknown",
           connector: id,
@@ -302,7 +299,7 @@ export class Lane<Shared> implements LaneBase {
         this.#queued = undefined;
         this.#restoreRealState();
         await this.#redrawAll();
-        return { kind: "read" };
+        return undefined;
       }
       default:
         return outcome satisfies never;
@@ -327,6 +324,7 @@ export class Lane<Shared> implements LaneBase {
   }
 
   #settle(result: ConnectorResult<Shared>, took: Milliseconds): void {
+    this.#readPending = false;
     const id: ConnectorId = this.connector.id;
     const before = this.reading;
     if (result.ok) {
