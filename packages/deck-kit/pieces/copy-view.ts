@@ -1,5 +1,11 @@
 import type { NamedView } from "../contract/pieces.ts";
-import type { ViewSlot } from "../contract/recipes.ts";
+import type { NoView, ViewSlot } from "../contract/recipes.ts";
+
+export const noView: ViewSlot<NoView> = {
+  parse: () => ({ kind: "none" }),
+  save: () => ({}),
+  panel: { kind: "none" },
+};
 
 function savedName(saved: unknown, key: string): string | undefined {
   if (typeof saved !== "object" || saved === null || !Object.hasOwn(saved, key))
