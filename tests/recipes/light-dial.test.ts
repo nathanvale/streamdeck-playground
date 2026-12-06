@@ -160,35 +160,37 @@ test("three separate counter-clockwise Clicks from 6 percent end off", () => {
   expect(current).toEqual({ roomName: "Study", power: "off" });
 });
 
-test("property: counter-clockwise Turn gives at least 1 percent on or exact off, never 0 percent on, and Turn is monotonic", () => {
-  for (const mode of ["turn", "pressedTurn"] as const) {
-    for (let start = 1; start <= 100; start += 9) {
-      const state: LightState = {
-        roomName: "Study",
-        power: "on",
-        brightness: start,
-      };
-      let previous = 0;
-      for (let delta = -25; delta <= 25; delta += 1) {
-        const intent = lightDial[mode](
-          state,
-          noView,
-          valueOrThrow(clicks(delta)),
-        );
-        const level =
-          intent.kind === "none"
-            ? start
-            : intent.kind === "send" && intent.target.power === "on"
-              ? intent.target.brightness
-              : 0;
-        if (intent.kind === "send" && intent.target.power === "on") {
-          expect(intent.target.brightness).toBeGreaterThanOrEqual(1);
-          expect(intent.target.brightness).toBeLessThanOrEqual(100);
-        }
-        expect(level).toBeGreaterThanOrEqual(previous);
-        previous = level;
+function assertMonotonicMode(
+  mode: "turn" | "pressedTurn",
+  start: number,
+): void {
+  const state: LightState = {
+    roomName: "Study",
+    power: "on",
+    brightness: start,
+  };
+  let previous = 0;
+  for (let delta = -25; delta <= 25; delta += 1) {
+    const intent = lightDial[mode](state, noView, valueOrThrow(clicks(delta)));
+    let level = start;
+    if (intent.kind === "send") {
+      if (intent.target.power === "on") {
+        expect(intent.target.brightness).toBeGreaterThanOrEqual(1);
+        expect(intent.target.brightness).toBeLessThanOrEqual(100);
+        level = intent.target.brightness;
+      } else {
+        level = 0;
       }
     }
+    expect(level).toBeGreaterThanOrEqual(previous);
+    previous = level;
+  }
+}
+
+test("property: counter-clockwise Turn gives at least 1 percent on or exact off, never 0 percent on, and Turn is monotonic", () => {
+  for (const mode of ["turn", "pressedTurn"] as const) {
+    for (let start = 1; start <= 100; start += 9)
+      assertMonotonicMode(mode, start);
   }
 });
 

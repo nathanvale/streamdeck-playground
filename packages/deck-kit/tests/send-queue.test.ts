@@ -149,7 +149,14 @@ function dialRig(
     return drawn?.card.values.get(labelKey);
   }
 
-  return { core, clock, surface, connector, logs, shownLabel };
+  async function placed(level = 20): Promise<DeckCopy> {
+    const copy = dialCopy("dial-a");
+    connector.answer({ ok: true, data: { level, label: `v${String(level)}` } });
+    await core.appear(copy);
+    return copy;
+  }
+
+  return { core, clock, surface, connector, logs, shownLabel, placed };
 }
 
 function turnInput(count: number, dial: "released" | "pushedIn" = "released") {
@@ -162,9 +169,7 @@ function turnInput(count: number, dial: "released" | "pushedIn" = "released") {
 
 test("a Turn shows its target before the send lands", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
   expect(rigged.shownLabel(copyA.id)).toBe("v20");
 
   await rigged.core.input(copyA.id, turnInput(2));
@@ -180,9 +185,7 @@ test("a Turn shows its target before the send lands", async () => {
 
 test("Clicks during a send combine into the next target", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
 
   await rigged.core.input(copyA.id, turnInput(1));
   expect(rigged.connector.sent).toEqual([{ level: 25, label: "v25" }]);
@@ -243,9 +246,7 @@ test("a refused send restores the real state and flashes warning on the asking c
 
 test("an unknown send outcome restores the real state and reads", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
   expect(rigged.connector.fetches()).toBe(1);
 
   await rigged.core.input(copyA.id, turnInput(4));
@@ -270,9 +271,7 @@ test("an unknown send outcome restores the real state and reads", async () => {
 
 test("a read during a send keeps the shown target", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
 
   await rigged.core.input(copyA.id, turnInput(4));
   expect(rigged.shownLabel(copyA.id)).toBe("v40");
@@ -289,9 +288,7 @@ test("a read during a send keeps the shown target", async () => {
 
 test("a read that started before a send landed does not overwrite the landed state", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
 
   const polling = rigged.clock.advance(60000);
   await settle();
@@ -334,9 +331,7 @@ test("a send already in flight still sets Shared state for other copies after th
 
 test("a rejected send logs sendUnknown with noAnswer rejected, restores the real state and reads", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
 
   await rigged.core.input(copyA.id, turnInput(2));
   rigged.connector.answer({ ok: true, data: { level: 20, label: "real20" } });
@@ -357,9 +352,7 @@ test("a rejected send logs sendUnknown with noAnswer rejected, restores the real
 
 test("a Pressed turn routes to pressedTurn and a regular Turn routes to turn", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
 
   await rigged.core.input(copyA.id, turnInput(1, "pushedIn"));
   expect(rigged.shownLabel(copyA.id)).toBe("v21");
@@ -375,9 +368,7 @@ test("a Pressed turn routes to pressedTurn and a regular Turn routes to turn", a
 
 test("a dial press sends its target and updates the strip", async () => {
   const rigged = dialRig();
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 40, label: "v40" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed(40);
 
   await rigged.core.input(copyA.id, { kind: "keyDown" });
   await rigged.core.input(copyA.id, { kind: "keyUp" });
@@ -398,9 +389,7 @@ test("Strip tap and Long touch route to tap and longTouch with their coordinates
     onTap: (x, y) => taps.push([x, y]),
     onLongTouch: (x, y) => holds.push([x, y]),
   });
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
 
   await rigged.core.input(copyA.id, {
     kind: "stripTap",
@@ -426,9 +415,7 @@ test("a failed layout or hints call logs display and the dial still draws", asyn
   const rigged = dialRig();
   rigged.surface.fail.setStripLayout = true;
   rigged.surface.fail.setHints = true;
-  const copyA = dialCopy("dial-a");
-  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
-  await rigged.core.appear(copyA);
+  const copyA = await rigged.placed();
 
   expect(rigged.surface.layouts.length).toBeGreaterThanOrEqual(1);
   expect(
@@ -446,63 +433,59 @@ test("a failed layout or hints call logs display and the dial still draws", asyn
   rigged.core.stop();
 });
 
-test("property: for any sequence of Clicks and send outcomes, at most one send is in flight per Connector, the shown target equals the latest target, and after a refused or unknown send the shown state equals the last real state", async () => {
-  for (let seed = 1; seed <= 40; seed += 1) {
-    const rng = seeded(seed);
-    const rigged = dialRig();
-    const copyA = dialCopy("dial-a");
-    let realLevel = 50;
-    let shownLevel = 50;
+function settleRandomOutcome(
+  rigged: ReturnType<typeof dialRig>,
+  outcome: number,
+  state: { real: number; shown: number },
+): void {
+  if (outcome === 0) {
+    const landedTarget = rigged.connector.sent.at(-1);
+    if (landedTarget === undefined) throw new Error("missing sent target");
+    state.real = landedTarget.level;
+    rigged.connector.landSend(landedTarget);
+    return;
+  }
+  if (outcome === 1) {
+    rigged.connector.refuseSend("refused", recordedTrace);
+  } else {
     rigged.connector.answer({
       ok: true,
-      data: { level: realLevel, label: `v${String(realLevel)}` },
+      data: { level: state.real, label: `v${String(state.real)}` },
     });
-    await rigged.core.appear(copyA);
-
-    for (let step = 0; step < 25; step += 1) {
-      const action = rng.below(4);
-      if (action <= 1 || rigged.connector.waitingSends() === 0) {
-        const delta = rng.below(7) - 3;
-        const pressed = rng.below(2) === 1;
-        const stepSize = pressed ? 1 : 5;
-        await rigged.core.input(
-          copyA.id,
-          turnInput(delta, pressed ? "pushedIn" : "released"),
-        );
-        const candidate = Math.max(
-          0,
-          Math.min(100, shownLevel + delta * stepSize),
-        );
-        shownLevel = candidate;
-        expect(rigged.shownLabel(copyA.id)).toBe(`v${String(shownLevel)}`);
-      } else {
-        const outcome = rng.below(3);
-        if (outcome === 0) {
-          const landedTarget = rigged.connector.sent.at(-1);
-          if (landedTarget === undefined)
-            throw new Error("missing sent target");
-          realLevel = landedTarget.level;
-          rigged.connector.landSend(landedTarget);
-          await settle();
-          expect(rigged.shownLabel(copyA.id)).toBe(`v${String(shownLevel)}`);
-        } else if (outcome === 1) {
-          rigged.connector.refuseSend("refused", recordedTrace);
-          await settle();
-          shownLevel = realLevel;
-          expect(rigged.shownLabel(copyA.id)).toBe(`v${String(realLevel)}`);
-        } else {
-          rigged.connector.answer({
-            ok: true,
-            data: { level: realLevel, label: `v${String(realLevel)}` },
-          });
-          rigged.connector.unknownSend(timeoutTrace);
-          await settle();
-          shownLevel = realLevel;
-          expect(rigged.shownLabel(copyA.id)).toBe(`v${String(realLevel)}`);
-        }
-      }
-      expect(rigged.connector.maxInFlightSends()).toBeLessThanOrEqual(1);
-    }
-    rigged.core.stop();
+    rigged.connector.unknownSend(timeoutTrace);
   }
+  state.shown = state.real;
+}
+
+async function runSendQueueSeed(seed: number): Promise<void> {
+  const rng = seeded(seed);
+  const rigged = dialRig();
+  const copyA = dialCopy("dial-a");
+  const state = { real: 50, shown: 50 };
+  rigged.connector.answer({ ok: true, data: { level: 50, label: "v50" } });
+  await rigged.core.appear(copyA);
+  for (let step = 0; step < 25; step += 1) {
+    if (rng.below(4) <= 1 || rigged.connector.waitingSends() === 0) {
+      const delta = rng.below(7) - 3;
+      const pressed = rng.below(2) === 1;
+      await rigged.core.input(
+        copyA.id,
+        turnInput(delta, pressed ? "pushedIn" : "released"),
+      );
+      state.shown = Math.max(
+        0,
+        Math.min(100, state.shown + delta * (pressed ? 1 : 5)),
+      );
+    } else {
+      settleRandomOutcome(rigged, rng.below(3), state);
+      await settle();
+    }
+    expect(rigged.shownLabel(copyA.id)).toBe(`v${String(state.shown)}`);
+    expect(rigged.connector.maxInFlightSends()).toBeLessThanOrEqual(1);
+  }
+  rigged.core.stop();
+}
+
+test("property: for any sequence of Clicks and send outcomes, at most one send is in flight per Connector, the shown target equals the latest target, and after a refused or unknown send the shown state equals the last real state", async () => {
+  for (let seed = 1; seed <= 40; seed += 1) await runSendQueueSeed(seed);
 });
