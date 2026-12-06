@@ -1,17 +1,17 @@
-import { controlId, fieldOf, svgMarkup, valueOrThrow } from "deck-kit";
-import type {
-  Intent,
-  KeyCard,
-  KeyRecipe,
-  NamedView,
-  NoteLink,
-  SharedReading,
-  ViewSlot,
+import {
+  controlId,
+  openLink,
+  rememberByName,
+  svgMarkup,
+  valueOrThrow,
+  withStale,
 } from "deck-kit";
+import type { Intent, KeyCard, KeyRecipe, NamedView, NoteLink } from "deck-kit";
 
 export type Person = {
   readonly firstName: string;
   readonly plan: string;
+  readonly when?: string;
   readonly noteLink: NoteLink;
 };
 
@@ -23,24 +23,9 @@ export const personKeyId = valueOrThrow(
   controlId("com.example.wikideck.person-key"),
 );
 
-const savedNameKey = "currentPerson";
 const nameLimit = 9;
 const planLimit = 15;
 const background = "#1f2933";
-
-function savedName(saved: unknown): string | undefined {
-  const name = fieldOf(saved, savedNameKey);
-  return typeof name === "string" && name !== "" ? name : undefined;
-}
-
-const personView: ViewSlot<PersonView> = {
-  parse: (saved) => {
-    const name = savedName(saved);
-    return name === undefined ? { kind: "first" } : { kind: "named", name };
-  },
-  save: (view) => (view.kind === "named" ? { [savedNameKey]: view.name } : {}),
-  panel: { kind: "none" },
-};
 
 function shownPosition(state: PersonKeyState, view: PersonView): number {
   if (view.kind === "first") return 0;
@@ -48,13 +33,6 @@ function shownPosition(state: PersonKeyState, view: PersonView): number {
     0,
     state.people.findIndex((person) => person.firstName === view.name),
   );
-}
-
-function currentLink(state: PersonKeyState, view: PersonView): PersonIntent {
-  const person = state.people[shownPosition(state, view)];
-  return person === undefined
-    ? { kind: "none" }
-    : { kind: "open", link: person.noteLink };
 }
 
 function holdToNextPerson(
@@ -96,24 +74,31 @@ function keyCard(title: string, detail: string, offline: boolean): KeyCard {
   return { image: valueOrThrow(svgMarkup(markup)) };
 }
 
-function personKeyCard(
-  reading: SharedReading<PersonKeyState>,
-  view: PersonView,
-): KeyCard {
-  if (reading.kind === "unread") return keyCard("Person", "Reading", false);
-  if (reading.kind === "failing") return keyCard("Person", "Offline", false);
-  const person = reading.state.people[shownPosition(reading.state, view)];
-  return keyCard(
-    person?.firstName ?? "No people",
-    person?.plan ?? "",
-    reading.freshness === "stale",
-  );
+function markStale(card: KeyCard): KeyCard {
+  const offlineLine = line("Offline", 124, 16, "#f0b429");
+  const marked = card.image.replace("</svg>", `${offlineLine}</svg>`);
+  return { image: valueOrThrow(svgMarkup(marked)) };
 }
 
 export const personKey = {
   kind: "key",
-  view: personView,
-  press: currentLink,
+  view: rememberByName("currentPerson"),
+  press: openLink(
+    (state: PersonKeyState, view: PersonView) =>
+      state.people[shownPosition(state, view)]?.noteLink,
+  ),
   hold: holdToNextPerson,
-  card: personKeyCard,
+  card: withStale({
+    fresh: (state: PersonKeyState, view: PersonView) => {
+      const person = state.people[shownPosition(state, view)];
+      return keyCard(
+        person?.firstName ?? "No people",
+        person?.plan ?? "",
+        false,
+      );
+    },
+    unread: keyCard("Person", "Reading", false),
+    offline: keyCard("Person", "Offline", false),
+    markStale,
+  }),
 } as const satisfies KeyRecipe<PersonKeyState, PersonView>;

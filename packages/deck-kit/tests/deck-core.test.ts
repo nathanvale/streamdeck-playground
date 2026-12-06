@@ -14,6 +14,7 @@ import { fakeConnector } from "../testing/index.ts";
 import {
   ada,
   copyOf,
+  dialRecipe,
   every,
   grace,
   holdAfter,
@@ -116,6 +117,14 @@ test("a watch Connector throws before the Live feed", () => {
   expect(() =>
     deckCore(rigged.ports, rigged.timing, [plug(keyId, watching, stepKey)]),
   ).toThrow("watch Connector is refused");
+});
+
+test("a dial Plug starts", () => {
+  const rigged = rig();
+  const fake = fakeConnector<Roster>({ id: "people", every });
+  deckCore(rigged.ports, rigged.timing, [
+    plug(keyId, fake.connector, dialRecipe),
+  ]).stop();
 });
 
 test("a valid set of Plugs starts", async () => {

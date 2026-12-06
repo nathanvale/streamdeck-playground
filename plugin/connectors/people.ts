@@ -16,6 +16,7 @@ function personOf(entry: PeopleFeed["people"][number]): Person | undefined {
     ? {
         firstName: entry.firstName,
         plan: entry.plan ?? "",
+        ...(entry.when === undefined ? {} : { when: entry.when }),
         noteLink: link.value,
       }
     : undefined;

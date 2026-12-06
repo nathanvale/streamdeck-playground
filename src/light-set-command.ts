@@ -167,7 +167,6 @@ export function buildLightSet(
       ],
     },
     capabilities: { programs: true, diagnostics: true },
-    programStopCause: "DOMAIN_LIGHT_PROGRAM_STOP",
     effectClass: "external",
     effects: lightSetEffects,
     ifNoResult: state.addon.descriptor.ifNoResult,
@@ -320,28 +319,6 @@ export function buildLightSet(
           },
         },
         independentObservable: "streamdeck-playground.light-set:unavailable",
-      }),
-      station(lightCauseTable, {
-        ...stationWords,
-        commandIdentity: "streamdeck-playground.light-set",
-        causeCode: "DOMAIN_LIGHT_PROGRAM_STOP",
-        trigger: "The 1Password token wrapper was stopped by the deadline.",
-        repairAction:
-          "Check why the token wrapper hung, then run light set again.",
-        guidance: {
-          handoff: {
-            owner: "human",
-            reason: "The token wrapper did not finish before the deadline.",
-            inspect: [
-              readLightsStep,
-              {
-                kind: "instruction",
-                text: "Verify tokenWrapper in light-dial.json responds promptly, then run light set again.",
-              },
-            ],
-          },
-        },
-        independentObservable: "streamdeck-playground.light-set:program-stop",
       }),
     ],
     run: async (input, context) => {

@@ -3,10 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wikiDeckControls } from "../plugin/plugs.ts";
 
-const dialsOnTheOldEngine = new Set([
-  "com.example.wikideck.people",
-  "com.example.wikideck.light",
-]);
 const controllerOf = { key: "Keypad", dial: "Encoder" } as const;
 
 type ManifestAction = {
@@ -44,7 +40,7 @@ test("every manifest action has a Plug of the same kind", () => {
   for (const action of manifestActions()) {
     const control = wikiDeckControls.find((found) => found.id === action.uuid);
     if (control === undefined) {
-      if (!dialsOnTheOldEngine.has(action.uuid)) unplugged.push(action.uuid);
+      unplugged.push(action.uuid);
       continue;
     }
     expect(action.controllers).toEqual([controllerOf[control.kind]]);

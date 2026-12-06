@@ -1,8 +1,12 @@
 import {
   deckCore,
+  ignore,
+  layoutKey,
+  layoutPath,
   noteLink,
   plug,
   svgMarkup,
+  textStripCard,
   valueOrThrow,
 } from "../../index.ts";
 import type {
@@ -12,6 +16,7 @@ import type {
   DeckCorePorts,
   DeckLog,
   DeckTiming,
+  DialRecipe,
   Intent,
   KeyCard,
   KeyRecipe,
@@ -91,6 +96,21 @@ export function keyWith(
     hold: () => intents.hold ?? { kind: "none" },
   };
 }
+
+export const dialRecipe: DialRecipe<Roster, Step> = {
+  kind: "dial",
+  view: stepKey.view,
+  turn: ignore,
+  pressedTurn: ignore,
+  press: ignore,
+  tap: ignore,
+  longTouch: ignore,
+  card: () =>
+    textStripCard(valueOrThrow(layoutPath("layouts/t.json")), [
+      [valueOrThrow(layoutKey("k")), "v"],
+    ]),
+  hints: { turn: "", press: "", touch: "", longTouch: "" },
+};
 
 export function copyOf(
   id: string,

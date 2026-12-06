@@ -8,29 +8,33 @@ import {
 import type {
   CallTrace,
   Clicks,
-  Connector,
   DeckLog,
+  DialRecipe,
   Gesture,
   KeyRecipe,
   Milliseconds,
   NoView,
 } from "deck-kit";
-import { personKeyConnector } from "../../plugin/connectors/people.ts";
 import type { CliRun } from "../../plugin/connectors/cli-run.ts";
+import { lightConnector } from "../../plugin/connectors/light.ts";
+import { personKeyConnector } from "../../plugin/connectors/people.ts";
+import { lightDial, lightDialId } from "../../plugin/recipes/light-dial.ts";
+import type { LightState } from "../../plugin/recipes/light-dial.ts";
+import { peopleDial, peopleDialId } from "../../plugin/recipes/people-dial.ts";
 import { personKey, personKeyId } from "../../plugin/recipes/person-key.ts";
 import type {
   PersonKeyState,
   PersonView,
 } from "../../plugin/recipes/person-key.ts";
 
-type LightState = { readonly on: boolean };
 type PersonRecipe = KeyRecipe<PersonKeyState, PersonView>;
+type LightDialRecipe = DialRecipe<LightState, NoView>;
 
 declare const someClicks: Clicks;
 declare const run: CliRun;
-declare const lightConnector: Connector<LightState>;
 declare const switchOff: Gesture<LightState, NoView>;
 declare const holdless: Omit<PersonRecipe, "hold">;
+declare const hintless: Omit<LightDialRecipe, "hints">;
 declare const took: Milliseconds;
 declare const trace: CallTrace;
 
@@ -38,8 +42,12 @@ const code = valueOrThrow(causeCode("SUCCESS_UNCHANGED"));
 const key = valueOrThrow(diagnosticsKey("run-0001.jsonl"));
 const connector = valueOrThrow(connectorId("lights"));
 const why = "noFile";
+const people = personKeyConnector(run);
+const lights = lightConnector(run);
 
-export const keyPlug = plug(personKeyId, personKeyConnector(run), personKey);
+export const keyPlug = plug(personKeyId, people, personKey);
+export const peopleDialPlug = plug(peopleDialId, people, peopleDial);
+export const lightDialPlug = plug(lightDialId, lights, lightDial);
 
 export const recorded: CallTrace = {
   kind: "recorded",
@@ -56,8 +64,14 @@ export const swappedUnit: Milliseconds = someClicks;
 // @ts-expect-error: a Key recipe must fill every slot, hold included
 export const missingSlot: PersonRecipe = holdless;
 
+// @ts-expect-error: a Dial recipe must fill every slot, hints included
+export const missingDialSlot: LightDialRecipe = hintless;
+
 // @ts-expect-error: a People recipe cannot plug into the Light connector
-export const wrongPlug = plug(personKeyId, lightConnector, personKey);
+export const wrongPlug = plug(personKeyId, lights, personKey);
+
+// @ts-expect-error: a Light dial recipe cannot plug into the People connector
+export const wrongDialPlug = plug(lightDialId, people, lightDial);
 
 // @ts-expect-error: a recorded trace must carry its diagnostics key
 export const noKey: CallTrace = { kind: "recorded", causeCode: code };

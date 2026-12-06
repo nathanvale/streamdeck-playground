@@ -52,6 +52,7 @@ test("a recorded people envelope becomes the Person key state", async () => {
   expect(people[0]).toEqual({
     firstName: "Bea",
     plan: "Coffee and catch-up",
+    when: "Wed 2 Dec, 08:30",
     noteLink: valueOrThrow(
       noteLink("obsidian://open?vault=example-vault&file=People%2FBea"),
     ),
