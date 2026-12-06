@@ -63,7 +63,33 @@ function setArgs(target: LightState): ReadonlyArray<string> {
   }
 }
 
-export function lightConnector(run: CliRun): Connector<LightState> {
+export type LightStateLog =
+  | { readonly power: "off" }
+  | { readonly power: "on"; readonly brightness: number };
+
+function logLightState(
+  log: ((entry: LightStateLog) => void) | undefined,
+  state: LightState,
+): void {
+  if (log === undefined) return;
+  switch (state.power) {
+    case "off":
+      log({ power: "off" });
+      return;
+    case "restoring":
+      return;
+    case "on":
+      log({ power: "on", brightness: state.brightness });
+      return;
+    default:
+      state satisfies never;
+  }
+}
+
+export function lightConnector(
+  run: CliRun,
+  log?: (entry: LightStateLog) => void,
+): Connector<LightState> {
   async function fetch(): Promise<ConnectorResult<LightState>> {
     const read = readOutcome(
       await run([
@@ -77,18 +103,19 @@ export function lightConnector(run: CliRun): Connector<LightState> {
     );
     if (!read.ok) return read;
     const state = parseLightState(read.data);
-    return state === undefined
-      ? { ok: false, kind: "refused", trace: read.trace }
-      : { ok: true, data: state };
+    if (state === undefined)
+      return { ok: false, kind: "refused", trace: read.trace };
+    logLightState(log, state);
+    return { ok: true, data: state };
   }
 
   async function send(target: LightState): Promise<SendOutcome<LightState>> {
     const sent = sendOutcome(await run(setArgs(target)), setCommand);
     if (sent.kind !== "landed") return sent;
     const state = parseLightState(sent.data);
-    return state === undefined
-      ? { kind: "unknown", trace: sent.trace }
-      : { kind: "landed", state };
+    if (state === undefined) return { kind: "unknown", trace: sent.trace };
+    logLightState(log, state);
+    return { kind: "landed", state };
   }
 
   return {

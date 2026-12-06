@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { CliRun } from "../../plugin/connectors/cli-run.ts";
 import { bunCliRun } from "../../plugin/connectors/cli-run.ts";
 import { lightConnector } from "../../plugin/connectors/light.ts";
+import type { LightStateLog } from "../../plugin/connectors/light.ts";
 import { writeLightSetting } from "../support/fake-home-assistant.ts";
 import { testFolder } from "../support/test-folder.ts";
 
@@ -190,4 +191,62 @@ test("lightConnector maps a missing tokenReference from the real CLI to token wi
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("lightConnector logs power and level only on reads and landed sends", async () => {
+  const responses = [
+    envelope(
+      "streamdeck-playground.light-read",
+      "SUCCESS_UNCHANGED",
+      "success",
+      "unchanged",
+      { roomName: "Study", power: "on", brightnessPercent: 45 },
+    ),
+    envelope(
+      "streamdeck-playground.light-read",
+      "SUCCESS_UNCHANGED",
+      "success",
+      "unchanged",
+      { roomName: "Study", power: "off" },
+    ),
+    envelope(
+      "streamdeck-playground.light-set",
+      "SUCCESS_COMPLETED",
+      "success",
+      "completed",
+      { roomName: "Study", power: "on", brightnessPercent: 55 },
+    ),
+    envelope(
+      "streamdeck-playground.light-set",
+      "DOMAIN_LIGHT_SET_HELD",
+      "refused",
+      "unchanged",
+      null,
+    ),
+  ];
+  const logged: Array<LightStateLog> = [];
+  const connector = lightConnector(
+    () => Promise.resolve({ kind: "exited", stdout: responses.shift() ?? "" }),
+    (entry) => {
+      logged.push(entry);
+    },
+  );
+  if (connector.write.kind !== "sends")
+    throw new Error("lightConnector must be writable");
+
+  await connector.read.fetch();
+  await connector.read.fetch();
+  await connector.write.send({
+    roomName: "Study",
+    power: "on",
+    brightness: 55,
+  });
+  await connector.write.send({ roomName: "Study", power: "off" });
+
+  expect(logged).toEqual([
+    { power: "on", brightness: 45 },
+    { power: "off" },
+    { power: "on", brightness: 55 },
+  ]);
+  expect(JSON.stringify(logged)).not.toContain("Study");
 });

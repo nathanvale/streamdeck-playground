@@ -9,6 +9,7 @@ const cliPath = process.env.WIKI_DECK_CLI;
 if (!bunPath || !cliPath) throw new Error("feed-build-config");
 
 const adapter = sdkAdapter((link) => openNote(link));
+const deckLogger = streamDeck.logger.createScope("deck");
 const run = bunCliRun(bunPath, cliPath);
 adapter.connect(
   deckCore(
@@ -17,7 +18,9 @@ adapter.connect(
       holdAfter: valueOrThrow(milliseconds(500)),
       staleAfterFailures: 2,
     },
-    wikiDeckPlugs(run),
+    wikiDeckPlugs(run, (entry) => {
+      deckLogger.info(JSON.stringify(entry));
+    }),
   ),
   wikiDeckControls.map((control) => control.id),
 );
