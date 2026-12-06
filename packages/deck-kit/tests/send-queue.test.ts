@@ -374,6 +374,39 @@ test("a Turn arriving while the unknown redraw is held is sent", async () => {
   rigged.core.stop();
 });
 
+test("leaving and reappearing during a send keeps at most one send in flight", async () => {
+  const rigged = dialRig();
+  const copyA = await rigged.placed();
+  await rigged.core.input(copyA.id, turnInput(1));
+  expect(rigged.connector.waitingSends()).toBe(1);
+
+  rigged.core.disappear(copyA.id);
+  rigged.connector.answer({ ok: true, data: { level: 20, label: "v20" } });
+  await rigged.core.appear(copyA);
+  await rigged.core.input(copyA.id, turnInput(2));
+
+  expect(rigged.connector.maxInFlightSends()).toBe(1);
+  expect(rigged.connector.waitingSends()).toBe(1);
+  expect(rigged.connector.sent).toEqual([{ level: 25, label: "v25" }]);
+  expect(rigged.shownLabel(copyA.id)).toBe("v30");
+
+  rigged.connector.landSend({ level: 25, label: "real25" });
+  await settle();
+
+  expect(rigged.connector.maxInFlightSends()).toBe(1);
+  expect(rigged.connector.waitingSends()).toBe(1);
+  expect(rigged.connector.sent).toEqual([
+    { level: 25, label: "v25" },
+    { level: 30, label: "v30" },
+  ]);
+
+  rigged.connector.landSend({ level: 30, label: "real30" });
+  await settle();
+  expect(rigged.shownLabel(copyA.id)).toBe("real30");
+  expect(rigged.connector.maxInFlightSends()).toBe(1);
+  rigged.core.stop();
+});
+
 function settleRandomOutcome(
   rigged: ReturnType<typeof dialRig>,
   outcome: number,

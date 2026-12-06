@@ -57,6 +57,7 @@ export class Lane<Shared> implements LaneBase {
   #queued: SendRequest<Shared> | undefined;
   #cancel: (() => void) | undefined;
   #inflight: Promise<void> | undefined;
+  #inFlightSend: Promise<void> | undefined;
 
   constructor(
     connector: Connector<Shared>,
@@ -172,6 +173,48 @@ export class Lane<Shared> implements LaneBase {
     }
   }
 
+  async #runSend(target: Shared): Promise<SendOutcome<Shared>> {
+    const call = this.#callSend(target);
+    const settled = call.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#inFlightSend = settled;
+    try {
+      return await call;
+    } finally {
+      if (this.#inFlightSend === settled) this.#inFlightSend = undefined;
+    }
+  }
+
+  async #awaitInFlightSend(generation: number): Promise<boolean> {
+    while (this.#inFlightSend !== undefined) {
+      await this.#inFlightSend;
+      if (!this.#current(generation)) return false;
+    }
+    return true;
+  }
+
+  #takeQueued(fallback: SendRequest<Shared>): SendRequest<Shared> {
+    const queued = this.#queued;
+    this.#queued = undefined;
+    return queued ?? fallback;
+  }
+
+  #nextFromStep(step: SendStep<Shared>): {
+    readonly current: SendRequest<Shared> | undefined;
+    readonly shouldRead: boolean;
+  } {
+    if (step.kind === "next")
+      return { current: step.request, shouldRead: false };
+    if (this.#queued !== undefined) {
+      const queued = this.#queued;
+      this.#queued = undefined;
+      return { current: queued, shouldRead: false };
+    }
+    return { current: undefined, shouldRead: step.kind === "read" };
+  }
+
   async #drainSend(
     initial: SendRequest<Shared>,
     generation: number,
@@ -180,25 +223,19 @@ export class Lane<Shared> implements LaneBase {
     let shouldRead = false;
     try {
       while (current !== undefined && this.#current(generation)) {
-        const active = current;
+        if (!(await this.#awaitInFlightSend(generation))) return;
+        const active = this.#takeQueued(current);
         current = undefined;
         const startedAt = this.#ports.now();
-        const outcome = await this.#callSend(active.target);
+        const outcome = await this.#runSend(active.target);
         if (!this.#current(generation)) return;
         const took = elapsed(startedAt, this.#ports.now());
         this.#sendEpoch += 1;
         const step = await this.#settleSend(active, outcome, took);
         if (!this.#current(generation)) return;
-        if (step.kind === "next") {
-          current = step.request;
-          shouldRead = false;
-        } else if (this.#queued !== undefined) {
-          current = this.#queued;
-          this.#queued = undefined;
-          shouldRead = false;
-        } else if (step.kind === "read") {
-          shouldRead = true;
-        }
+        const next = this.#nextFromStep(step);
+        current = next.current;
+        shouldRead = next.shouldRead;
       }
     } finally {
       if (this.#generation === generation) this.#sending = false;
