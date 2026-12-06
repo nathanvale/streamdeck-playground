@@ -128,6 +128,10 @@ _Avoid_: hook, callback, handler
 A small, named building block that fills a **Slot** and is used by two or more **Recipes**.
 _Avoid_: part (reads as the "Part of" relation), helper, util, combinator
 
+**Pieces catalogue**:
+The list of shared **Piece** exports in `packages/deck-kit/pieces/` and their matching rows in the `deck-design` skill's `situations.md`.
+_Avoid_: registry, piece list
+
 **Intent**:
 What a **Slot** asks the **Deck core** to do: nothing, send a change, change the **Copy view**, open a link, flash a **Signal**, or jump to a **Page**.
 _Avoid_: action (a Stream Deck action), command, effect
