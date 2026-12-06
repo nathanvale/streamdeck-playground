@@ -188,8 +188,17 @@ export class Lane<Shared> implements LaneBase {
         const took = elapsed(startedAt, this.#ports.now());
         this.#sendEpoch += 1;
         const step = await this.#settleSend(active, outcome, took);
-        if (step.kind === "next") current = step.request;
-        else if (step.kind === "read") shouldRead = true;
+        if (!this.#current(generation)) return;
+        if (step.kind === "next") {
+          current = step.request;
+          shouldRead = false;
+        } else if (this.#queued !== undefined) {
+          current = this.#queued;
+          this.#queued = undefined;
+          shouldRead = false;
+        } else if (step.kind === "read") {
+          shouldRead = true;
+        }
       }
     } finally {
       if (this.#generation === generation) this.#sending = false;
