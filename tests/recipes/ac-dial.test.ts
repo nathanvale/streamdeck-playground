@@ -172,8 +172,16 @@ test("property: every target temperature sent stays between 16 and maxTemperatur
   let seed = 20261206;
 
   for (const maxTemperature of maxTemps) {
+    const starts = [
+      10,
+      15.5,
+      16,
+      Math.min(maxTemperature, 19.5),
+      maxTemperature,
+      maxTemperature + 5,
+    ];
     for (const temperatureStep of steps) {
-      for (let start = 16; start <= maxTemperature; start += 2) {
+      for (const start of starts) {
         seed = assertBoundedWalk(start, maxTemperature, temperatureStep, seed);
       }
     }

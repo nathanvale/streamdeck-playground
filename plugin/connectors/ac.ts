@@ -1,9 +1,6 @@
 import { connectorId, fieldOf, milliseconds, valueOrThrow } from "deck-kit";
 import type { Connector, ConnectorResult, SendOutcome } from "deck-kit";
-import {
-  minTargetTemperature,
-  targetTemperature,
-} from "../../src/ac-brands.ts";
+import { minTargetTemperature } from "../../src/ac-brands.ts";
 import type { AcState } from "../recipes/ac-dial.ts";
 import type { CliRun } from "./cli-run.ts";
 import { readOutcome, sendOutcome } from "./kernel-envelope.ts";
@@ -38,13 +35,12 @@ function parseAcState(raw: unknown): AcState | undefined {
   }
   if (mode === "cool") {
     const rawTarget = fieldOf(raw, "targetTemperature");
-    if (typeof rawTarget !== "number") return undefined;
-    const branded = targetTemperature(rawTarget);
-    if (!branded.ok || branded.value.value > maxTemperature) return undefined;
+    if (typeof rawTarget !== "number" || !Number.isFinite(rawTarget))
+      return undefined;
     return {
       roomName,
       mode: "cool",
-      targetTemperature: branded.value.value,
+      targetTemperature: rawTarget,
       maxTemperature,
       temperatureStep,
     };
