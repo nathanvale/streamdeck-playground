@@ -1,14 +1,8 @@
 import { streamDeck } from "@elgato/streamdeck";
 import type {
   DialAction,
-  DialRotateEvent,
-  DialUpEvent,
   KeyAction,
-  KeyDownEvent,
-  KeyUpEvent,
-  TouchTapEvent,
   WillAppearEvent,
-  WillDisappearEvent,
 } from "@elgato/streamdeck";
 import {
   actionId,
@@ -53,6 +47,47 @@ async function attempt(work: () => Promise<void>): Promise<SurfaceResult> {
   }
 }
 
+type ActionRef = { readonly id: string; readonly manifestId: string };
+type SdkWillDisappearEvent = { readonly action: { readonly id: string } };
+type SdkActionEvent = { readonly action: ActionRef };
+type SdkDialRotateEvent = {
+  readonly action: ActionRef;
+  readonly payload: { readonly ticks: number; readonly pressed: boolean };
+};
+type SdkTouchTapEvent = {
+  readonly action: ActionRef;
+  readonly payload: {
+    readonly tapPos: ReadonlyArray<number>;
+    readonly hold: boolean;
+  };
+};
+
+export type SdkHost = {
+  readonly actions: {
+    readonly onWillAppear: (
+      listener: (event: WillAppearEvent<ActionSettings>) => void,
+    ) => unknown;
+    readonly onWillDisappear: (
+      listener: (event: SdkWillDisappearEvent) => void,
+    ) => unknown;
+    readonly onKeyDown: (listener: (event: SdkActionEvent) => void) => unknown;
+    readonly onKeyUp: (listener: (event: SdkActionEvent) => void) => unknown;
+    readonly onDialDown: (listener: (event: SdkActionEvent) => void) => unknown;
+    readonly onDialRotate: (
+      listener: (event: SdkDialRotateEvent) => void,
+    ) => unknown;
+    readonly onDialUp: (listener: (event: SdkActionEvent) => void) => unknown;
+    readonly onTouchTap: (
+      listener: (event: SdkTouchTapEvent) => void,
+    ) => unknown;
+  };
+  readonly logger: {
+    readonly createScope: (scope: string) => {
+      readonly info: (line: string) => void;
+    };
+  };
+};
+
 export type SdkAdapter = {
   readonly ports: DeckCorePorts;
   readonly connect: (
@@ -61,8 +96,11 @@ export type SdkAdapter = {
   ) => void;
 };
 
-export function sdkAdapter(open: OpenPort): SdkAdapter {
-  const logger = streamDeck.logger.createScope(logScope);
+export function sdkAdapter(
+  open: OpenPort,
+  host: SdkHost = streamDeck,
+): SdkAdapter {
+  const logger = host.logger.createScope(logScope);
   const keys = new Map<ActionId, KeyAction<ActionSettings>>();
   const dials = new Map<ActionId, DialAction<ActionSettings>>();
 
@@ -160,73 +198,78 @@ export function sdkAdapter(open: OpenPort): SdkAdapter {
 
   function connect(core: DeckCore, controls: ReadonlyArray<ControlId>): void {
     const handled = new Set<string>(controls);
+    const pressedTurned = new Set<ActionId>();
     const handles = (manifestId: string): boolean => handled.has(manifestId);
 
-    streamDeck.actions.onWillAppear(
-      (event: WillAppearEvent<ActionSettings>) => {
-        if (!handles(event.action.manifestId)) return;
-        const id = actionId(event.action.id);
-        const device = deviceId(event.action.device.id);
-        const control = controlId(event.action.manifestId);
-        if (!id.ok || !device.ok || !control.ok) return;
-        if (event.action.isKey()) keys.set(id.value, event.action);
-        else if (event.action.isDial()) dials.set(id.value, event.action);
-        else return;
-        void guarded("appear", () =>
-          core.appear({
-            id: id.value,
-            device: device.value,
-            control: control.value,
-            saved: event.payload.settings,
-          }),
-        );
-      },
-    );
+    host.actions.onWillAppear((event) => {
+      if (!handles(event.action.manifestId)) return;
+      const id = actionId(event.action.id);
+      const device = deviceId(event.action.device.id);
+      const control = controlId(event.action.manifestId);
+      if (!id.ok || !device.ok || !control.ok) return;
+      if (event.action.isKey()) keys.set(id.value, event.action);
+      else if (event.action.isDial()) dials.set(id.value, event.action);
+      else return;
+      void guarded("appear", () =>
+        core.appear({
+          id: id.value,
+          device: device.value,
+          control: control.value,
+          saved: event.payload.settings,
+        }),
+      );
+    });
 
-    streamDeck.actions.onWillDisappear(
-      (event: WillDisappearEvent<ActionSettings>) => {
-        const id = actionId(event.action.id);
-        if (!id.ok) return;
-        core.disappear(id.value);
-        keys.delete(id.value);
-        dials.delete(id.value);
-      },
-    );
+    host.actions.onWillDisappear((event) => {
+      const id = actionId(event.action.id);
+      if (!id.ok) return;
+      core.disappear(id.value);
+      keys.delete(id.value);
+      dials.delete(id.value);
+      pressedTurned.delete(id.value);
+    });
 
     const press =
       (kind: "keyDown" | "keyUp") =>
-      (
-        event: KeyDownEvent<ActionSettings> | KeyUpEvent<ActionSettings>,
-      ): void => {
+      (event: SdkActionEvent): void => {
         const id = actionId(event.action.id);
         if (!handles(event.action.manifestId) || !id.ok) return;
         void guarded("input", () => core.input(id.value, { kind }));
       };
-    streamDeck.actions.onKeyDown(press("keyDown"));
-    streamDeck.actions.onKeyUp(press("keyUp"));
+    host.actions.onKeyDown(press("keyDown"));
+    host.actions.onKeyUp(press("keyUp"));
 
-    streamDeck.actions.onDialRotate(
-      (event: DialRotateEvent<ActionSettings>) => {
-        const id = actionId(event.action.id);
-        const delta = clicks(event.payload.ticks);
-        if (!handles(event.action.manifestId) || !id.ok || !delta.ok) return;
-        const dial = event.payload.pressed ? "pushedIn" : "released";
-        void guarded("input", () =>
-          core.input(id.value, { kind: "turn", clicks: delta.value, dial }),
-        );
-      },
-    );
-
-    streamDeck.actions.onDialUp((event: DialUpEvent<ActionSettings>) => {
+    host.actions.onDialDown((event) => {
       const id = actionId(event.action.id);
       if (!handles(event.action.manifestId) || !id.ok) return;
+      pressedTurned.delete(id.value);
+    });
+
+    host.actions.onDialRotate((event) => {
+      const id = actionId(event.action.id);
+      const delta = clicks(event.payload.ticks);
+      if (!handles(event.action.manifestId) || !id.ok || !delta.ok) return;
+      if (event.payload.pressed) pressedTurned.add(id.value);
+      const dial = event.payload.pressed ? "pushedIn" : "released";
+      void guarded("input", () =>
+        core.input(id.value, { kind: "turn", clicks: delta.value, dial }),
+      );
+    });
+
+    host.actions.onDialUp((event) => {
+      const id = actionId(event.action.id);
+      if (!handles(event.action.manifestId) || !id.ok) return;
+      if (pressedTurned.delete(id.value)) return;
       void guarded("input", () => core.input(id.value, { kind: "dialPress" }));
     });
 
-    streamDeck.actions.onTouchTap((event: TouchTapEvent<ActionSettings>) => {
+    host.actions.onTouchTap((event) => {
       const id = actionId(event.action.id);
-      const x = stripCoordinate(event.payload.tapPos[0]);
-      const y = stripCoordinate(event.payload.tapPos[1]);
+      const tapX = event.payload.tapPos[0];
+      const tapY = event.payload.tapPos[1];
+      if (tapX === undefined || tapY === undefined) return;
+      const x = stripCoordinate(tapX);
+      const y = stripCoordinate(tapY);
       if (!handles(event.action.manifestId) || !id.ok || !x.ok || !y.ok) return;
       const kind = event.payload.hold ? "longTouch" : "stripTap";
       void guarded("input", () =>
