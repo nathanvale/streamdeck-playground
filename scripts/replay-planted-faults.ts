@@ -42,9 +42,7 @@ export type FaultVerdict = {
 const copied = [
   ".fallowrc.json",
   "fallow-deck-kit-rules.json",
-  "fallow-dead-code-recorded-hits.json",
-  "fallow-duplicates-recorded-hits.json",
-  "fallow-health-recorded-hits.json",
+  "recorded-hits",
   "eslint.config.mjs",
   "config",
   "biome.json",
