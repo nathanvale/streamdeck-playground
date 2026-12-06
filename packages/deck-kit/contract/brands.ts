@@ -133,6 +133,36 @@ export function milliseconds(
     : { ok: false, reason: "invalid-milliseconds" };
 }
 
+export function clicks(value: number): BrandResult<Clicks, "invalid-clicks"> {
+  return Number.isSafeInteger(value)
+    ? { ok: true, value: value as Clicks }
+    : { ok: false, reason: "invalid-clicks" };
+}
+
+export function stripCoordinate(
+  value: number,
+): BrandResult<StripCoordinate, "invalid-strip-coordinate"> {
+  return Number.isFinite(value) && value >= 0
+    ? { ok: true, value: value as StripCoordinate }
+    : { ok: false, reason: "invalid-strip-coordinate" };
+}
+
+export function layoutPath(
+  value: string,
+): BrandResult<LayoutPath, "invalid-layout-path"> {
+  return idText(value)
+    ? { ok: true, value: value as LayoutPath }
+    : { ok: false, reason: "invalid-layout-path" };
+}
+
+export function layoutKey(
+  value: string,
+): BrandResult<LayoutKey, "invalid-layout-key"> {
+  return idText(value)
+    ? { ok: true, value: value as LayoutKey }
+    : { ok: false, reason: "invalid-layout-key" };
+}
+
 // Interface: Accepts only an obsidian: address, the one scheme a Note link may open.
 export function noteLink(
   value: string,

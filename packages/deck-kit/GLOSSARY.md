@@ -160,6 +160,11 @@ The longest time the **Dial engine** waits from the first gathered **Click** bef
 See also **Send quiet period**.
 _Avoid_: throttle, bucket, cadence, interval (unqualified: also the read refresh interval)
 
+**Send queue**:
+The per-**Connector** ordering in the **Deck core** that keeps at most one send in flight, replaces any waiting target with the latest target, shows the target at once, and restores the last real state on a refused or unknown send.
+Part of the **Deck core**.
+_Avoid_: write buffer, command queue
+
 **Surface**:
 Everything the **Deck core** may ask of Stream Deck: draw a card, flash a **Signal**, save a **Copy view**, set **Hints**, jump to a **Page**.
 _Avoid_: UI, SDK wrapper

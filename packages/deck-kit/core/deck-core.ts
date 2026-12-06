@@ -8,7 +8,7 @@ import { sharedLane } from "./lane.ts";
 import type { LaneBase } from "./lane.ts";
 import type { MountedCopy, MountEnv, PlugBinding } from "./mount.ts";
 import { bindingOf } from "./plug.ts";
-import { dialRefusal, watchRefusal } from "./refusals.ts";
+import { watchRefusal } from "./refusals.ts";
 
 function wire(plugs: ReadonlyArray<Plug>): Map<ControlId, PlugBinding> {
   const byControl = new Map<ControlId, PlugBinding>();
@@ -25,7 +25,6 @@ function wire(plugs: ReadonlyArray<Plug>): Map<ControlId, PlugBinding> {
         `Connector id ${binding.connectorId} is held by two different Connector objects.`,
       );
     if (binding.readKind === "watch") throw new Error(watchRefusal);
-    if (binding.recipeKind === "dial") throw new Error(dialRefusal);
     byControl.set(binding.id, binding);
     byConnector.set(binding.connectorId, binding);
   }

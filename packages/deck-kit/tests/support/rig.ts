@@ -12,7 +12,6 @@ import type {
   DeckCorePorts,
   DeckLog,
   DeckTiming,
-  DialRecipe,
   Intent,
   KeyCard,
   KeyRecipe,
@@ -92,22 +91,6 @@ export function keyWith(
     hold: () => intents.hold ?? { kind: "none" },
   };
 }
-
-const nothing: Intent<Roster, Step> = { kind: "none" };
-
-export const dialRecipe: DialRecipe<Roster, Step> = {
-  kind: "dial",
-  view: stepKey.view,
-  turn: () => nothing,
-  pressedTurn: () => nothing,
-  press: () => nothing,
-  tap: () => nothing,
-  longTouch: () => nothing,
-  card: () => {
-    throw new Error("The test dial never draws.");
-  },
-  hints: { turn: "", press: "", touch: "", longTouch: "" },
-};
 
 export function copyOf(
   id: string,
