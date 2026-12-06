@@ -2,7 +2,8 @@ import {
   controlId,
   openLink,
   rememberByName,
-  svgMarkup,
+  svgKeyImage,
+  textKeyCard,
   valueOrThrow,
   withStale,
 } from "deck-kit";
@@ -23,9 +24,8 @@ export const personKeyId = valueOrThrow(
   controlId("com.example.wikideck.person-key"),
 );
 
-const nameLimit = 9;
-const planLimit = 15;
-const background = "#1f2933";
+const offlineMark =
+  '<text x="72" y="124" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="16" fill="#f0b429">Offline</text>';
 
 function shownPosition(state: PersonKeyState, view: PersonView): number {
   if (view.kind === "first") return 0;
@@ -46,38 +46,10 @@ function holdToNextPerson(
     : { kind: "view", next: { kind: "named", name: next.firstName } };
 }
 
-function fit(text: string, limit: number): string {
-  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
-}
-
-function escaped(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function line(text: string, y: number, size: number, fill: string): string {
-  return `<text x="72" y="${String(y)}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="${String(size)}" fill="${fill}">${escaped(text)}</text>`;
-}
-
-function keyCard(title: string, detail: string, offline: boolean): KeyCard {
-  const markup = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">`,
-    `<rect width="144" height="144" fill="${background}"/>`,
-    line(fit(title, nameLimit), 62, 28, "#ffffff"),
-    line(fit(detail, planLimit), 92, 16, "#cbd2d9"),
-    offline ? line("Offline", 124, 16, "#f0b429") : "",
-    `</svg>`,
-  ].join("");
-  return { image: valueOrThrow(svgMarkup(markup)) };
-}
-
 function markStale(card: KeyCard): KeyCard {
-  const offlineLine = line("Offline", 124, 16, "#f0b429");
-  const marked = card.image.replace("</svg>", `${offlineLine}</svg>`);
-  return { image: valueOrThrow(svgMarkup(marked)) };
+  return {
+    image: svgKeyImage(card.image.replace("</svg>", `${offlineMark}</svg>`)),
+  };
 }
 
 export const personKey = {
@@ -91,14 +63,14 @@ export const personKey = {
   card: withStale({
     fresh: (state: PersonKeyState, view: PersonView) => {
       const person = state.people[shownPosition(state, view)];
-      return keyCard(
-        person?.firstName ?? "No people",
-        person?.plan ?? "",
-        false,
-      );
+      return textKeyCard({
+        title: person?.firstName ?? "No people",
+        detail: person?.plan ?? "",
+        mark: "none",
+      });
     },
-    unread: keyCard("Person", "Reading", false),
-    offline: keyCard("Person", "Offline", false),
+    unread: textKeyCard({ title: "Person", detail: "Reading", mark: "none" }),
+    offline: textKeyCard({ title: "Person", detail: "Offline", mark: "none" }),
     markStale,
   }),
 } as const satisfies KeyRecipe<PersonKeyState, PersonView>;

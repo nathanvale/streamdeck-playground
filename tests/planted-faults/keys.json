@@ -1,0 +1,133 @@
+[
+  {
+    "id": "light-key-restores-fixed-level",
+    "edits": [
+      {
+        "file": "plugin/recipes/light-key.ts",
+        "find": "    target: { roomName: state.roomName, power: \"restoring\" },",
+        "replace": "    target: { roomName: state.roomName, power: \"on\", brightness: 50 },"
+      }
+    ],
+    "tests": ["tests/recipes/light-key.test.ts"],
+    "red": [
+      "press switches off when on or restoring and restores when off",
+      "property: press while on at any brightness from 1 to 100 sends off, and press while off sends restoring",
+      "press while on sends off, press while off restores as it was, and the Light dial strip agrees with zero extra reads"
+    ]
+  },
+  {
+    "id": "light-key-uses-own-connector",
+    "edits": [
+      {
+        "file": "plugin/plugs.ts",
+        "find": "    plug(lightKeyId, lights, lightKey),",
+        "replace": "    plug(lightKeyId, lightConnector(run, logLight), lightKey),"
+      }
+    ],
+    "tests": ["tests/recipes/light-key.test.ts"],
+    "red": [
+      "press while on sends off, press while off restores as it was, and the Light dial strip agrees with zero extra reads"
+    ]
+  },
+  {
+    "id": "light-key-separate-connector-reads-again",
+    "edits": [
+      {
+        "file": "plugin/plugs.ts",
+        "find": "    plug(lightKeyId, lights, lightKey),",
+        "replace": "    plug(lightKeyId, { ...lightConnector(run, logLight), id: valueOrThrow(connectorId(\"lights-key\")) }, lightKey),"
+      },
+      {
+        "file": "plugin/plugs.ts",
+        "find": "import { plug } from \"deck-kit\";",
+        "replace": "import { connectorId, plug, valueOrThrow } from \"deck-kit\";"
+      }
+    ],
+    "tests": ["tests/recipes/light-key.test.ts"],
+    "red": [
+      "press while on sends off, press while off restores as it was, and the Light dial strip agrees with zero extra reads"
+    ]
+  },
+  {
+    "id": "light-key-hold-sends",
+    "edits": [
+      {
+        "file": "plugin/recipes/light-key.ts",
+        "find": "  hold: ignore,",
+        "replace": "  hold: toggle(isOn, switchOff, restoreOn),"
+      }
+    ],
+    "tests": ["tests/recipes/light-key.test.ts"],
+    "red": [
+      "hold does nothing",
+      "a Key hold on the Light key sends nothing while a Key press sends"
+    ]
+  },
+  {
+    "id": "light-key-card-drops-offline-mark",
+    "edits": [
+      {
+        "file": "plugin/recipes/light-key.ts",
+        "find": "    markStale,",
+        "replace": "    markStale: (card: KeyCard) => card,"
+      }
+    ],
+    "tests": ["tests/recipes/light-key.test.ts"],
+    "red": [
+      "card shows room and level when on, Off when off, On when restoring, Offline when stale or failing, and Reading when unread"
+    ]
+  },
+  {
+    "id": "light-key-view-saves-settings",
+    "edits": [
+      {
+        "file": "plugin/recipes/light-key.ts",
+        "find": "  view: noView,",
+        "replace": "  view: { panel: { kind: \"none\" }, parse: () => ({ kind: \"none\" }), save: () => ({ leaked: true }) },"
+      }
+    ],
+    "tests": ["tests/recipes/light-key.test.ts"],
+    "red": ["view keeps no per-copy settings"]
+  },
+  {
+    "id": "toggle-branches-inverted",
+    "edits": [
+      {
+        "file": "packages/deck-kit/pieces/intent.ts",
+        "find": "  return (state, view) => (isOn(state) ? off(state, view) : on(state, view));",
+        "replace": "  return (state, view) => (isOn(state) ? on(state, view) : off(state, view));"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/pieces/pieces.test.ts"],
+    "red": [
+      "toggle routes to off when isOn is true and to on when isOn is false"
+    ]
+  },
+  {
+    "id": "svg-key-image-accepts-non-svg",
+    "edits": [
+      {
+        "file": "packages/deck-kit/pieces/key-card.ts",
+        "find": "export function svgKeyImage(markup: string): SvgMarkup {\n  return valueOrThrow(svgMarkup(markup));\n}",
+        "replace": "export function svgKeyImage(markup: string): SvgMarkup {\n  return valueOrThrow(svgMarkup(markup.startsWith(\"<svg\") ? markup : `<svg>${markup}</svg>`));\n}"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/pieces/pieces.test.ts"],
+    "red": ["svgKeyImage brands valid SVG markup and rejects non-SVG text"]
+  },
+  {
+    "id": "text-key-card-drops-offline-mark",
+    "edits": [
+      {
+        "file": "packages/deck-kit/pieces/key-card.ts",
+        "find": "    lines.mark === \"offline\" ? line(\"Offline\", 124, 16, \"#f0b429\") : \"\",",
+        "replace": "    \"\","
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/pieces/pieces.test.ts"],
+    "red": [
+      "textKeyCard builds an SVG Key card with title, detail, and optional offline mark",
+      "property: textKeyCard shortens long text and escapes XML characters for any title and detail"
+    ]
+  }
+]

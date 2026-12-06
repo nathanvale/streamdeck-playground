@@ -63,6 +63,18 @@
       }
     },
     {
+      "Name": "Light key",
+      "UUID": "com.example.wikideck.light-key",
+      "Icon": "images/wiki-deck",
+      "Tooltip": "Press to switch the Room lights off, or back on as they were.",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "images/wiki-deck"
+        }
+      ]
+    },
+    {
       "Name": "Person key",
       "UUID": "com.example.wikideck.person-key",
       "Icon": "images/people",

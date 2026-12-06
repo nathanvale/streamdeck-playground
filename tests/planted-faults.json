@@ -1163,8 +1163,8 @@
     "edits": [
       {
         "file": "plugin/com.example.wikideck.sdPlugin/manifest.json",
-        "find": "\"Controllers\": [\"Keypad\"],",
-        "replace": "\"Controllers\": [\"Encoder\"],"
+        "find": "\"Tooltip\": \"Shows one person's first name and next plan. Press to open their note. Hold to move to the next person.\",\n      \"Controllers\": [\"Keypad\"],",
+        "replace": "\"Tooltip\": \"Shows one person's first name and next plan. Press to open their note. Hold to move to the next person.\",\n      \"Controllers\": [\"Encoder\"],"
       }
     ],
     "tests": ["tests/manifest-plugs.test.ts"],
@@ -1207,8 +1207,8 @@
     "edits": [
       {
         "file": "plugin/recipes/person-key.ts",
-        "find": "const background = \"#1f2933\";",
-        "replace": "const background = \"#1f2933\";\nconst sneaky = nameLimit as number;"
+        "find": "function shownPosition(",
+        "replace": "const sneaky = 1 as number;\nfunction shownPosition("
       }
     ],
     "tests": [],
@@ -1303,8 +1303,8 @@
     "edits": [
       {
         "file": "plugin/recipes/person-key.ts",
-        "find": "const background = \"#1f2933\";",
-        "replace": "import { elapsed } from \"../../packages/deck-kit/core/measure.ts\";\nexport const sneaky = elapsed;\nconst background = \"#1f2933\";"
+        "find": "function shownPosition(",
+        "replace": "import { elapsed } from \"../../packages/deck-kit/core/measure.ts\";\nexport const sneaky = elapsed;\nfunction shownPosition("
       }
     ],
     "tests": [],
@@ -1402,8 +1402,8 @@
     "edits": [
       {
         "file": "plugin/recipes/person-key.ts",
-        "find": "const background = \"#1f2933\";",
-        "replace": "import type { Milliseconds } from \"../../packages/deck-kit/contract/brands.ts\";\nexport type Sneaky = Milliseconds;\nconst background = \"#1f2933\";"
+        "find": "function shownPosition(",
+        "replace": "import type { Milliseconds } from \"../../packages/deck-kit/contract/brands.ts\";\nexport type Sneaky = Milliseconds;\nfunction shownPosition("
       }
     ],
     "tests": [],
