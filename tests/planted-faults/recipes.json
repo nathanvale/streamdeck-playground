@@ -63,8 +63,8 @@
     "id": "card-drops-the-plan-line",
     "edits": [
       {
-        "file": "plugin/recipes/person-key.ts",
-        "find": "line(fit(detail, planLimit), 92, 16, \"#cbd2d9\"),",
+        "file": "packages/deck-kit/pieces/key-card.ts",
+        "find": "line(fit(lines.detail, detailLimit), 92, 16, \"#cbd2d9\"),",
         "replace": "\"\","
       }
     ],
@@ -75,7 +75,7 @@
     "id": "card-text-not-shortened",
     "edits": [
       {
-        "file": "plugin/recipes/person-key.ts",
+        "file": "packages/deck-kit/pieces/key-card.ts",
         "find": "return text.length <= limit ? text : `${text.slice(0, limit - 1)}\u2026`;",
         "replace": "return text;"
       }
@@ -87,7 +87,7 @@
     "id": "card-text-not-escaped",
     "edits": [
       {
-        "file": "plugin/recipes/person-key.ts",
+        "file": "packages/deck-kit/pieces/key-card.ts",
         "find": "    .replaceAll(\"<\", \"&lt;\")\n",
         "replace": ""
       }
@@ -112,8 +112,8 @@
     "edits": [
       {
         "file": "plugin/recipes/person-key.ts",
-        "find": "keyCard(\"Person\", \"Reading\", false)",
-        "replace": "keyCard(\"Person\", \"\", false)"
+        "find": "unread: textKeyCard({ title: \"Person\", detail: \"Reading\", mark: \"none\" }),",
+        "replace": "unread: textKeyCard({ title: \"Person\", detail: \"\", mark: \"none\" }),"
       }
     ],
     "tests": ["tests/recipes/person-key.test.ts"],
@@ -124,8 +124,8 @@
     "edits": [
       {
         "file": "plugin/recipes/person-key.ts",
-        "find": "    offline: keyCard(\"Person\", \"Offline\", false),",
-        "replace": "    offline: keyCard(\"Person\", \"Reading\", false),"
+        "find": "offline: textKeyCard({ title: \"Person\", detail: \"Offline\", mark: \"none\" }),",
+        "replace": "offline: textKeyCard({ title: \"Person\", detail: \"Reading\", mark: \"none\" }),"
       }
     ],
     "tests": ["tests/recipes/person-key.test.ts"],

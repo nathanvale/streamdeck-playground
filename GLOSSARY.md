@@ -38,6 +38,11 @@ A **Deck action** on a **Dial** that brightens and dims the **Room lights** by o
 A kind of **Deck action**.
 _Avoid_: light knob, dimmer dial, brightness control
 
+**Light key**:
+A **Deck action** on a **Key** that switches the **Room lights** off, or back on as they were.
+A kind of **Deck action**.
+_Avoid_: light button, light switch, lamp key
+
 **Room lights**:
 The non-empty list of Home Assistant `light.` entity ids configured in the local setting for the **Light dial** to read and change together.
 _Avoid_: bulbs, lamps, room group

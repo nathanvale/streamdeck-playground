@@ -8,6 +8,7 @@ import type { LightStateLog } from "./connectors/light.ts";
 import { personKeyConnector } from "./connectors/people.ts";
 import { acDial, acDialId } from "./recipes/ac-dial.ts";
 import { lightDial, lightDialId } from "./recipes/light-dial.ts";
+import { lightKey, lightKeyId } from "./recipes/light-key.ts";
 import { peopleDial, peopleDialId } from "./recipes/people-dial.ts";
 import { personKey, personKeyId } from "./recipes/person-key.ts";
 
@@ -23,6 +24,7 @@ export function wikiDeckPlugs(
     plug(personKeyId, people, personKey),
     plug(peopleDialId, people, peopleDial),
     plug(lightDialId, lights, lightDial),
+    plug(lightKeyId, lights, lightKey),
     plug(acDialId, ac, acDial),
   ];
 }

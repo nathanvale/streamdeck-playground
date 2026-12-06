@@ -5,6 +5,7 @@ import {
   layoutPath,
   noView,
   textStripCard,
+  toggle,
   valueOrThrow,
   withStale,
 } from "deck-kit";
@@ -74,22 +75,22 @@ function turnBy(
   }
 }
 
-function pressLight(state: LightState): Intent<LightState, NoView> {
-  switch (state.power) {
-    case "off":
-      return {
-        kind: "send",
-        target: { roomName: state.roomName, power: "restoring" },
-      };
-    case "on":
-    case "restoring":
-      return {
-        kind: "send",
-        target: { roomName: state.roomName, power: "off" },
-      };
-    default:
-      return state satisfies never;
-  }
+function isLightOn(state: LightState): boolean {
+  return state.power !== "off";
+}
+
+function switchLightOff(state: LightState): Intent<LightState, NoView> {
+  return {
+    kind: "send",
+    target: { roomName: state.roomName, power: "off" },
+  };
+}
+
+function restoreLightOn(state: LightState): Intent<LightState, NoView> {
+  return {
+    kind: "send",
+    target: { roomName: state.roomName, power: "restoring" },
+  };
 }
 
 function lightStripCard(
@@ -135,7 +136,7 @@ export const lightDial = {
   view: noView,
   turn: (state, _view, delta) => turnBy(state, delta, normalStep),
   pressedTurn: (state, _view, delta) => turnBy(state, delta, fineStep),
-  press: pressLight,
+  press: toggle(isLightOn, switchLightOff, restoreLightOn),
   tap: ignore,
   longTouch: ignore,
   card: withStale({
