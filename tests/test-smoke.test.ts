@@ -189,85 +189,73 @@ test(
   processTestTimeoutMilliseconds,
 );
 
-test(
-  "runTestSmoke forwards every generated non-empty argument vector to test-run and skips smoke:node",
-  async () => {
-    const vectors = generatedArgumentVectors();
-    expect(vectors.length).toBeGreaterThanOrEqual(25);
+test("runTestSmoke forwards every generated non-empty argument vector to test-run and skips smoke:node", async () => {
+  const vectors = generatedArgumentVectors();
+  expect(vectors.length).toBeGreaterThanOrEqual(25);
 
-    for (const args of vectors) {
-      const { calls, runStep } = recordingRunner([{ kind: "exited", code: 0 }]);
-      const result = await runTestSmoke(args, runStep);
+  for (const args of vectors) {
+    const { calls, runStep } = recordingRunner([{ kind: "exited", code: 0 }]);
+    const result = await runTestSmoke(args, runStep);
 
-      expect(result).toEqual({ kind: "exited", code: 0 });
-      expect(calls).toEqual([{ script: "scripts/test-run.ts", args }]);
-    }
-  },
-);
+    expect(result).toEqual({ kind: "exited", code: 0 });
+    expect(calls).toEqual([{ script: "scripts/test-run.ts", args }]);
+  }
+});
 
-test(
-  "runTestSmoke runs smoke:node after a passing argument-free test run",
-  async () => {
+test("runTestSmoke runs smoke:node after a passing argument-free test run", async () => {
+  const { calls, runStep } = recordingRunner([
+    { kind: "exited", code: 0 },
+    { kind: "exited", code: 0 },
+  ]);
+
+  const result = await runTestSmoke([], runStep);
+
+  expect(result).toEqual({ kind: "exited", code: 0 });
+  expect(calls).toEqual([
+    { script: "scripts/test-run.ts", args: [] },
+    { script: "scripts/smoke-node.ts", args: [] },
+  ]);
+});
+
+test("runTestSmoke skips smoke:node and returns the failure when argument-free tests fail", async () => {
+  const failures: ReadonlyArray<StepExit> = [
+    { kind: "exited", code: 1 },
+    { kind: "exited", code: 2 },
+    { kind: "signalled", signal: "SIGTERM" },
+    { kind: "signalled", signal: "SIGINT" },
+  ];
+
+  for (const failure of failures) {
     const { calls, runStep } = recordingRunner([
-      { kind: "exited", code: 0 },
+      failure,
       { kind: "exited", code: 0 },
     ]);
 
     const result = await runTestSmoke([], runStep);
 
-    expect(result).toEqual({ kind: "exited", code: 0 });
+    expect(result).toEqual(failure);
+    expect(calls).toEqual([{ script: "scripts/test-run.ts", args: [] }]);
+  }
+});
+
+test("runTestSmoke returns a failing smoke:node exit after passing tests", async () => {
+  const failures: ReadonlyArray<StepExit> = [
+    { kind: "exited", code: 1 },
+    { kind: "signalled", signal: "SIGTERM" },
+  ];
+
+  for (const failure of failures) {
+    const { calls, runStep } = recordingRunner([
+      { kind: "exited", code: 0 },
+      failure,
+    ]);
+
+    const result = await runTestSmoke([], runStep);
+
+    expect(result).toEqual(failure);
     expect(calls).toEqual([
       { script: "scripts/test-run.ts", args: [] },
       { script: "scripts/smoke-node.ts", args: [] },
     ]);
-  },
-);
-
-test(
-  "runTestSmoke skips smoke:node and returns the failure when argument-free tests fail",
-  async () => {
-    const failures: ReadonlyArray<StepExit> = [
-      { kind: "exited", code: 1 },
-      { kind: "exited", code: 2 },
-      { kind: "signalled", signal: "SIGTERM" },
-      { kind: "signalled", signal: "SIGINT" },
-    ];
-
-    for (const failure of failures) {
-      const { calls, runStep } = recordingRunner([
-        failure,
-        { kind: "exited", code: 0 },
-      ]);
-
-      const result = await runTestSmoke([], runStep);
-
-      expect(result).toEqual(failure);
-      expect(calls).toEqual([{ script: "scripts/test-run.ts", args: [] }]);
-    }
-  },
-);
-
-test(
-  "runTestSmoke returns a failing smoke:node exit after passing tests",
-  async () => {
-    const failures: ReadonlyArray<StepExit> = [
-      { kind: "exited", code: 1 },
-      { kind: "signalled", signal: "SIGTERM" },
-    ];
-
-    for (const failure of failures) {
-      const { calls, runStep } = recordingRunner([
-        { kind: "exited", code: 0 },
-        failure,
-      ]);
-
-      const result = await runTestSmoke([], runStep);
-
-      expect(result).toEqual(failure);
-      expect(calls).toEqual([
-        { script: "scripts/test-run.ts", args: [] },
-        { script: "scripts/smoke-node.ts", args: [] },
-      ]);
-    }
-  },
-);
+  }
+});
