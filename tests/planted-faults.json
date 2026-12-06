@@ -1421,11 +1421,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "sdk-only-in-adapter"
     }
@@ -1454,11 +1454,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "dc1:boundary-violation"
     }
@@ -1487,11 +1487,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "dc1:boundary-violation"
     }
@@ -1520,11 +1520,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "dc1:boundary-violation"
     }
@@ -1553,11 +1553,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "dc1:boundary-violation"
     }
@@ -1586,11 +1586,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "no-path-into-deck-kit"
     }
@@ -1619,11 +1619,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "no-module-mock-or-fake-timers"
     }
@@ -1652,11 +1652,11 @@
         "--baseline-mode",
         "identity",
         "--baseline",
-        "fallow-dead-code-recorded-hits.json",
+        "recorded-hits/fallow-dead-code.json",
         "--dupes-baseline",
-        "fallow-duplicates-recorded-hits.json",
+        "recorded-hits/fallow-duplicates.json",
         "--health-baseline",
-        "fallow-health-recorded-hits.json"
+        "recorded-hits/fallow-health.json"
       ],
       "output": "no-module-mock-or-fake-timers"
     }
