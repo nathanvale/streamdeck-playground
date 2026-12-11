@@ -347,7 +347,7 @@ test("a Connector call that rejects is logged and counts as a failed read", asyn
   expect(labels(rigged).at(-1)).toContain("Offline");
 });
 
-test("a scheduled callback that throws is logged and polling continues", async () => {
+test("a scheduled run that throws is logged and polling continues", async () => {
   const rigged = rig({
     recipe: {
       ...stepKey,

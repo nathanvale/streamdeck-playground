@@ -112,7 +112,7 @@ export type DeckCorePorts = {
   readonly open: (link: NoteLink) => Promise<OpenOutcome>;
   readonly now: () => Milliseconds;
   readonly schedule: (
-    callback: () => Promise<void>,
+    run: () => Promise<void>,
     delay: Milliseconds,
   ) => () => void;
   readonly log: (event: DeckLog) => void;

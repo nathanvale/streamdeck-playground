@@ -334,7 +334,7 @@
     ]
   },
   {
-    "id": "scheduled-callback-not-caught",
+    "id": "scheduled-run-not-caught",
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
@@ -343,7 +343,7 @@
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
-    "red": ["a scheduled callback that throws is logged and polling continues"]
+    "red": ["a scheduled run that throws is logged and polling continues"]
   },
   {
     "id": "first-failure-makes-stale",
