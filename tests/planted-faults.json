@@ -564,8 +564,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
-        "find": "errorKind: result.kind,",
-        "replace": "errorKind: \"feed\","
+        "find": "failureKind: result.kind,",
+        "replace": "failureKind: \"feed\","
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
@@ -713,8 +713,8 @@
     "edits": [
       {
         "file": "plugin/connectors/kernel-envelope.ts",
-        "find": "kind: errorKindOf(answer.causeCode, \"feed\"),\n    trace: answer.trace,",
-        "replace": "kind: errorKindOf(answer.causeCode, \"feed\"),\n    trace:\n      errorKindOf(answer.causeCode, \"feed\") === \"deadline\"\n        ? { kind: \"noAnswer\", why: \"timeout\" }\n        : answer.trace,"
+        "find": "kind: failureKindOf(answer.causeCode, \"feed\"),\n    trace: answer.trace,",
+        "replace": "kind: failureKindOf(answer.causeCode, \"feed\"),\n    trace:\n      failureKindOf(answer.causeCode, \"feed\") === \"deadline\"\n        ? { kind: \"noAnswer\", why: \"timeout\" }\n        : answer.trace,"
       }
     ],
     "tests": ["tests/connectors/kernel-envelope.test.ts"],
@@ -1019,8 +1019,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/deck-log-line.ts",
-        "find": "? { kind: \"readFailed\", connector, took, errorKind, trace }",
-        "replace": "? { kind: \"readFailed\", connector, took: 0, errorKind, trace }"
+        "find": "? { kind: \"readFailed\", connector, took, failureKind, trace }",
+        "replace": "? { kind: \"readFailed\", connector, took: 0, failureKind, trace }"
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],

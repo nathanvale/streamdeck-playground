@@ -13,7 +13,7 @@ import type {
   ControlId,
   Milliseconds,
 } from "../contract/brands.ts";
-import type { CallTrace, ConnectorErrorKind } from "../contract/connector.ts";
+import type { CallTrace, ConnectorFailureKind } from "../contract/connector.ts";
 import type {
   DeckEvent,
   DeckLog,
@@ -22,7 +22,7 @@ import type {
 } from "../contract/deck-core.ts";
 
 const marker = "deck-log/1 ";
-const errorKinds: ReadonlyArray<ConnectorErrorKind> = [
+const failureKinds: ReadonlyArray<ConnectorFailureKind> = [
   "feed",
   "setting",
   "token",
@@ -109,10 +109,10 @@ const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
   readFailed: (entry) => {
     const connector = connectorOf(entry);
     const took = tookOf(entry);
-    const errorKind = oneOf(fieldOf(entry, "errorKind"), errorKinds);
+    const failureKind = oneOf(fieldOf(entry, "failureKind"), failureKinds);
     const trace = traceOf(entry);
-    return connector && took !== undefined && errorKind && trace
-      ? { kind: "readFailed", connector, took, errorKind, trace }
+    return connector && took !== undefined && failureKind && trace
+      ? { kind: "readFailed", connector, took, failureKind, trace }
       : undefined;
   },
   sendLanded: (entry) => {
@@ -127,10 +127,10 @@ const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
     const connector = connectorOf(entry);
     const control = controlOf(entry);
     const took = tookOf(entry);
-    const errorKind = oneOf(fieldOf(entry, "errorKind"), errorKinds);
+    const failureKind = oneOf(fieldOf(entry, "failureKind"), failureKinds);
     const trace = traceOf(entry);
-    return connector && control && took !== undefined && errorKind && trace
-      ? { kind: "sendRefused", connector, control, took, errorKind, trace }
+    return connector && control && took !== undefined && failureKind && trace
+      ? { kind: "sendRefused", connector, control, took, failureKind, trace }
       : undefined;
   },
   sendUnknown: (entry) => {

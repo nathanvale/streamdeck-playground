@@ -10,7 +10,11 @@ import type {
   NoteLink,
   StripPoint,
 } from "./brands.ts";
-import type { Connector, ConnectorErrorKind, CallTrace } from "./connector.ts";
+import type {
+  Connector,
+  ConnectorFailureKind,
+  CallTrace,
+} from "./connector.ts";
 import type { Recipe } from "./recipes.ts";
 import type { Surface } from "./surface.ts";
 
@@ -61,7 +65,7 @@ export type DeckLog =
       readonly kind: "readFailed";
       readonly connector: ConnectorId;
       readonly took: Milliseconds;
-      readonly errorKind: ConnectorErrorKind;
+      readonly failureKind: ConnectorFailureKind;
       readonly trace: CallTrace;
     }
   | {
@@ -75,7 +79,7 @@ export type DeckLog =
       readonly connector: ConnectorId;
       readonly control: ControlId;
       readonly took: Milliseconds;
-      readonly errorKind: ConnectorErrorKind;
+      readonly failureKind: ConnectorFailureKind;
       readonly trace: CallTrace;
     }
   | {

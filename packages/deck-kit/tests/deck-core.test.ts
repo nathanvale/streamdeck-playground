@@ -575,7 +575,7 @@ test("a failed read logs its Connector, error kind and recorded trace", async ()
       kind: "readFailed",
       connector: people,
       took: valueOrThrow(milliseconds(0)),
-      errorKind: "deadline",
+      failureKind: "deadline",
       trace: recorded,
     },
   ]);
@@ -619,7 +619,7 @@ test("a rejected Connector call logs a noAnswer rejected trace", async () => {
 
   const failed = ofKind(rigged, "readFailed");
   expect(failed.map((entry) => entry.trace)).toEqual([rejected]);
-  expect(failed.map((entry) => entry.errorKind)).toEqual(["unreachable"]);
+  expect(failed.map((entry) => entry.failureKind)).toEqual(["unreachable"]);
 });
 
 test("the reading's change to stale and back is logged once each", async () => {

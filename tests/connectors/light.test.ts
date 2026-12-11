@@ -153,7 +153,7 @@ test("lightConnector maps send outcomes by transactionState", async () => {
     brightness: 55,
   });
   expect(held.kind).toBe("refused");
-  expect(held.kind === "refused" ? held.errorKind : undefined).toBe(
+  expect(held.kind === "refused" ? held.failureKind : undefined).toBe(
     "unreachable",
   );
 

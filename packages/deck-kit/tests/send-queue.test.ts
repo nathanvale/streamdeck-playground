@@ -87,7 +87,7 @@ test("a refused send restores the real state and flashes warning on the asking c
     rigged.logs.some(
       (entry) =>
         entry.kind === "sendRefused" &&
-        entry.errorKind === "refused" &&
+        entry.failureKind === "refused" &&
         entry.control === dialId,
     ),
   ).toBe(true);

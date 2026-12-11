@@ -11,7 +11,7 @@ import {
 } from "../index.ts";
 import type {
   CallTrace,
-  ConnectorErrorKind,
+  ConnectorFailureKind,
   DeckLog,
   DeckLogLine,
 } from "../index.ts";
@@ -30,7 +30,7 @@ function lineOf(entry: DeckLog): DeckLogLine {
   return { at: valueOrThrow(logTime("2026-12-04T03:04:05.000Z")), entry };
 }
 
-const errorKinds: ReadonlyArray<ConnectorErrorKind> = [
+const failureKinds: ReadonlyArray<ConnectorFailureKind> = [
   "feed",
   "setting",
   "token",
@@ -80,13 +80,13 @@ function entryFrom(random: Random): DeckLog {
     controlId(`control-${String(random.below(50))}`),
   );
   const took = valueOrThrow(milliseconds(random.below(5000)));
-  const errorKind = random.pick(errorKinds);
+  const failureKind = random.pick(failureKinds);
   const trace = traceFrom(random);
   const entries: ReadonlyArray<DeckLog> = [
     { kind: "readLanded", connector, took },
-    { kind: "readFailed", connector, took, errorKind, trace },
+    { kind: "readFailed", connector, took, failureKind, trace },
     { kind: "sendLanded", connector, control, took },
-    { kind: "sendRefused", connector, control, took, errorKind, trace },
+    { kind: "sendRefused", connector, control, took, failureKind, trace },
     { kind: "sendUnknown", connector, control, took, trace },
     { kind: "wentStale", connector },
     { kind: "wentFresh", connector },
@@ -117,7 +117,7 @@ test("a Deck log line round-trips through the SDK prefix", () => {
     kind: "readFailed",
     connector: valueOrThrow(connectorId("people")),
     took: valueOrThrow(milliseconds(120)),
-    errorKind: "deadline",
+    failureKind: "deadline",
     trace: {
       kind: "recorded",
       causeCode: valueOrThrow(causeCode("DOMAIN_DEADLINE_UNCHANGED")),

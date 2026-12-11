@@ -218,7 +218,7 @@ test("a deadline with transactionState unchanged is a refused send", () => {
 
   expect(sent).toEqual({
     kind: "refused",
-    errorKind: "deadline",
+    failureKind: "deadline",
     trace: {
       kind: "unrecorded",
       causeCode: valueOrThrow(causeCode("DOMAIN_DEADLINE_BEFORE_START")),
@@ -258,7 +258,7 @@ test("recorded ac set envelopes map completed to landed, unchanged deadline to r
   const refused = sendOutcome(exited("ac-set-deadline-refused"), acSetCommand);
   expect(refused).toEqual({
     kind: "refused",
-    errorKind: "deadline",
+    failureKind: "deadline",
     trace: {
       kind: "unrecorded",
       causeCode: valueOrThrow(causeCode("DOMAIN_DEADLINE_BEFORE_START")),
