@@ -965,8 +965,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/deck-log-line.ts",
-        "find": "if (start < 0) return { ok: false, reason: \"not-deck-log\" };",
-        "replace": "if (start < 0) return { ok: false, reason: \"invalid-deck-log\" };"
+        "find": "if (start < 0) return { ok: false, why: \"not-deck-log\" };",
+        "replace": "if (start < 0) return { ok: false, why: \"invalid-deck-log\" };"
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
@@ -977,7 +977,7 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/deck-log-line.ts",
-        "find": "  try {\n    json = JSON.parse(line.slice(start + marker.length));\n  } catch {\n    return { ok: false, reason: \"invalid-deck-log\" };\n  }",
+        "find": "  try {\n    json = JSON.parse(line.slice(start + marker.length));\n  } catch {\n    return { ok: false, why: \"invalid-deck-log\" };\n  }",
         "replace": "  json = JSON.parse(line.slice(start + marker.length));"
       }
     ],

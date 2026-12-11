@@ -145,7 +145,7 @@ test("every kind of Deck log entry round-trips through the SDK prefix", () => {
 test("a line without the marker is not a Deck log", () => {
   expect(
     parseDeckLogLine('2026-12-04T03:04:05.678Z INFO  people: {"count":3}'),
-  ).toEqual({ ok: false, reason: "not-deck-log" });
+  ).toEqual({ ok: false, why: "not-deck-log" });
 });
 
 test("a line with the marker and a broken payload is an invalid Deck log", () => {
@@ -153,7 +153,7 @@ test("a line with the marker and a broken payload is an invalid Deck log", () =>
     parseDeckLogLine(
       "2026-12-04T03:04:05.678Z INFO  deck: deck-log/1 {not json",
     ),
-  ).toEqual({ ok: false, reason: "invalid-deck-log" });
+  ).toEqual({ ok: false, why: "invalid-deck-log" });
 });
 
 test("a Deck log with an unknown kind, a bad time or a bad field is invalid", () => {
@@ -173,6 +173,6 @@ test("a Deck log with an unknown kind, a bad time or a bad field is invalid", ()
   for (const payload of broken)
     expect(parseDeckLogLine(`deck: deck-log/1 ${payload}`)).toEqual({
       ok: false,
-      reason: "invalid-deck-log",
+      why: "invalid-deck-log",
     });
 });

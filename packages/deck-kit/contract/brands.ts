@@ -46,20 +46,20 @@ export type LogFile = string & { readonly [logFileBrand]: true };
 export type Bytes = number & { readonly [bytesBrand]: true };
 export type CommitSha = string & { readonly [commitShaBrand]: true };
 
-export type BrandResult<Value, Reason extends string> =
+export type BrandResult<Value, Why extends string> =
   | { readonly ok: true; readonly value: Value }
-  | { readonly ok: false; readonly reason: Reason };
+  | { readonly ok: false; readonly why: Why };
 
 export type StripPoint = {
   readonly x: StripCoordinate;
   readonly y: StripCoordinate;
 };
 
-export function valueOrThrow<Value, Reason extends string>(
-  result: BrandResult<Value, Reason>,
+export function valueOrThrow<Value, Why extends string>(
+  result: BrandResult<Value, Why>,
 ): Value {
   if (!result.ok)
-    throw new Error(`A value failed its brand check: ${result.reason}.`);
+    throw new Error(`A value failed its brand check: ${result.why}.`);
   return result.value;
 }
 
@@ -82,7 +82,7 @@ export function actionId(
 ): BrandResult<ActionId, "invalid-action-id"> {
   return idText(value)
     ? { ok: true, value: value as ActionId }
-    : { ok: false, reason: "invalid-action-id" };
+    : { ok: false, why: "invalid-action-id" };
 }
 
 export function deviceId(
@@ -90,7 +90,7 @@ export function deviceId(
 ): BrandResult<DeviceId, "invalid-device-id"> {
   return idText(value)
     ? { ok: true, value: value as DeviceId }
-    : { ok: false, reason: "invalid-device-id" };
+    : { ok: false, why: "invalid-device-id" };
 }
 
 export function profileName(
@@ -98,7 +98,7 @@ export function profileName(
 ): BrandResult<ProfileName, "invalid-profile-name"> {
   return idText(value)
     ? { ok: true, value: value as ProfileName }
-    : { ok: false, reason: "invalid-profile-name" };
+    : { ok: false, why: "invalid-profile-name" };
 }
 
 export function pageIndex(
@@ -106,7 +106,7 @@ export function pageIndex(
 ): BrandResult<PageIndex, "invalid-page-index"> {
   return Number.isInteger(value) && value >= 0
     ? { ok: true, value: value as PageIndex }
-    : { ok: false, reason: "invalid-page-index" };
+    : { ok: false, why: "invalid-page-index" };
 }
 
 export function controlId(
@@ -114,7 +114,7 @@ export function controlId(
 ): BrandResult<ControlId, "invalid-control-id"> {
   return idText(value)
     ? { ok: true, value: value as ControlId }
-    : { ok: false, reason: "invalid-control-id" };
+    : { ok: false, why: "invalid-control-id" };
 }
 
 export function connectorId(
@@ -122,7 +122,7 @@ export function connectorId(
 ): BrandResult<ConnectorId, "invalid-connector-id"> {
   return idText(value)
     ? { ok: true, value: value as ConnectorId }
-    : { ok: false, reason: "invalid-connector-id" };
+    : { ok: false, why: "invalid-connector-id" };
 }
 
 export function milliseconds(
@@ -130,13 +130,13 @@ export function milliseconds(
 ): BrandResult<Milliseconds, "invalid-milliseconds"> {
   return Number.isFinite(value) && value >= 0
     ? { ok: true, value: value as Milliseconds }
-    : { ok: false, reason: "invalid-milliseconds" };
+    : { ok: false, why: "invalid-milliseconds" };
 }
 
 export function clicks(value: number): BrandResult<Clicks, "invalid-clicks"> {
   return Number.isSafeInteger(value)
     ? { ok: true, value: value as Clicks }
-    : { ok: false, reason: "invalid-clicks" };
+    : { ok: false, why: "invalid-clicks" };
 }
 
 export function stripCoordinate(
@@ -144,7 +144,7 @@ export function stripCoordinate(
 ): BrandResult<StripCoordinate, "invalid-strip-coordinate"> {
   return Number.isFinite(value) && value >= 0
     ? { ok: true, value: value as StripCoordinate }
-    : { ok: false, reason: "invalid-strip-coordinate" };
+    : { ok: false, why: "invalid-strip-coordinate" };
 }
 
 export function layoutPath(
@@ -152,7 +152,7 @@ export function layoutPath(
 ): BrandResult<LayoutPath, "invalid-layout-path"> {
   return idText(value)
     ? { ok: true, value: value as LayoutPath }
-    : { ok: false, reason: "invalid-layout-path" };
+    : { ok: false, why: "invalid-layout-path" };
 }
 
 export function layoutKey(
@@ -160,7 +160,7 @@ export function layoutKey(
 ): BrandResult<LayoutKey, "invalid-layout-key"> {
   return idText(value)
     ? { ok: true, value: value as LayoutKey }
-    : { ok: false, reason: "invalid-layout-key" };
+    : { ok: false, why: "invalid-layout-key" };
 }
 
 // Interface: Accepts only an obsidian: address, the one scheme a Note link may open.
@@ -170,9 +170,9 @@ export function noteLink(
   try {
     return new URL(value).protocol === "obsidian:"
       ? { ok: true, value: value as NoteLink }
-      : { ok: false, reason: "invalid-note-link" };
+      : { ok: false, why: "invalid-note-link" };
   } catch {
-    return { ok: false, reason: "invalid-note-link" };
+    return { ok: false, why: "invalid-note-link" };
   }
 }
 
@@ -181,7 +181,7 @@ export function svgMarkup(
 ): BrandResult<SvgMarkup, "invalid-svg-markup"> {
   return value.startsWith("<svg") && value.endsWith("</svg>")
     ? { ok: true, value: value as SvgMarkup }
-    : { ok: false, reason: "invalid-svg-markup" };
+    : { ok: false, why: "invalid-svg-markup" };
 }
 
 export function causeCode(
@@ -189,7 +189,7 @@ export function causeCode(
 ): BrandResult<CauseCode, "invalid-cause-code"> {
   return value.length <= idLimit && causeCodePattern.test(value)
     ? { ok: true, value: value as CauseCode }
-    : { ok: false, reason: "invalid-cause-code" };
+    : { ok: false, why: "invalid-cause-code" };
 }
 
 // Interface: Parses a diagnostics file path: the key is its basename less `.jsonl`, the run id.
@@ -202,7 +202,7 @@ export function diagnosticsKey(
     : "";
   return runIdPattern.test(runId)
     ? { ok: true, value: runId as DiagnosticsKey }
-    : { ok: false, reason: "invalid-diagnostics-key" };
+    : { ok: false, why: "invalid-diagnostics-key" };
 }
 
 // Interface: An ISO 8601 UTC time with milliseconds, as `new Date(ms).toISOString()` writes it.
@@ -213,5 +213,5 @@ export function logTime(
     !Number.isNaN(Date.parse(value)) &&
     new Date(value).toISOString() === value
     ? { ok: true, value: value as LogTime }
-    : { ok: false, reason: "invalid-log-time" };
+    : { ok: false, why: "invalid-log-time" };
 }

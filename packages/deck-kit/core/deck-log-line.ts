@@ -74,7 +74,7 @@ function tookOf(entry: unknown): Milliseconds | undefined {
 function keyOf(value: unknown): ReturnType<typeof diagnosticsKey> {
   return typeof value === "string" && !value.includes("/")
     ? diagnosticsKey(`${value}.jsonl`)
-    : { ok: false, reason: "invalid-diagnostics-key" };
+    : { ok: false, why: "invalid-diagnostics-key" };
 }
 
 function traceOf(entry: unknown): CallTrace | undefined {
@@ -178,18 +178,18 @@ function entryOf(value: unknown): DeckLog | undefined {
 
 export const parseDeckLogLine: typeof parseDeckLogLineSignature = (line) => {
   const start = line.indexOf(marker);
-  if (start < 0) return { ok: false, reason: "not-deck-log" };
+  if (start < 0) return { ok: false, why: "not-deck-log" };
   let json: unknown;
   try {
     json = JSON.parse(line.slice(start + marker.length));
   } catch {
-    return { ok: false, reason: "invalid-deck-log" };
+    return { ok: false, why: "invalid-deck-log" };
   }
   const at = textOf(fieldOf(json, "at"), logTime);
   const entry = entryOf(fieldOf(json, "entry"));
   return at !== undefined && entry !== undefined
     ? { ok: true, value: { at, entry } }
-    : { ok: false, reason: "invalid-deck-log" };
+    : { ok: false, why: "invalid-deck-log" };
 };
 
 export function formatDeckLogLine(line: DeckLogLine): string {
