@@ -80,6 +80,10 @@ _Avoid_: instance, context (the SDK's word), action (unqualified)
 One screen of **Key** and **Dial** assignments inside a Stream Deck profile; the owner swipes between pages.
 _Avoid_: profile (the whole set), layer (the MCP's word), screen
 
+**Page number**:
+Which **Page** of a Stream Deck profile, counted from 1 the way the owner counts them: the first **Page** is page 1.
+_Avoid_: index, page index, zero-based page
+
 ## The Deck core
 
 **Deck core**:

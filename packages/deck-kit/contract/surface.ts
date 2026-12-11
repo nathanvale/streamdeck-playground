@@ -2,7 +2,7 @@ import type {
   ActionId,
   DeviceId,
   LayoutPath,
-  PageIndex,
+  PageNumber,
   ProfileName,
 } from "./brands.ts";
 import type {
@@ -39,6 +39,6 @@ export type Surface = {
   readonly jump: (
     device: DeviceId,
     profile: ProfileName,
-    page: PageIndex,
+    page: PageNumber,
   ) => Promise<SurfaceResult>;
 };

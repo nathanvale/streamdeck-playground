@@ -9,7 +9,7 @@ import {
   valueOrThrow,
 } from "../index.ts";
 import type { CallTrace, Connector, DeckLog } from "../index.ts";
-import { pageIndex, profileName } from "../contract/brands.ts";
+import { pageNumber, profileName } from "../contract/brands.ts";
 import { fakeConnector } from "../testing/index.ts";
 import {
   ada,
@@ -535,7 +535,7 @@ test("a jump Intent flashes warning and logs jump", async () => {
       press: {
         kind: "jump",
         profile: valueOrThrow(profileName("Wiki Deck")),
-        page: valueOrThrow(pageIndex(1)),
+        page: valueOrThrow(pageNumber(1)),
       },
     }),
   });

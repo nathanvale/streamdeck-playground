@@ -13,7 +13,7 @@ declare const layoutPathBrand: unique symbol;
 declare const layoutKeyBrand: unique symbol;
 declare const panelPathBrand: unique symbol;
 declare const profileNameBrand: unique symbol;
-declare const pageIndexBrand: unique symbol;
+declare const pageNumberBrand: unique symbol;
 declare const causeCodeBrand: unique symbol;
 declare const diagnosticsKeyBrand: unique symbol;
 declare const logTimeBrand: unique symbol;
@@ -37,7 +37,8 @@ export type LayoutPath = string & { readonly [layoutPathBrand]: true };
 export type LayoutKey = string & { readonly [layoutKeyBrand]: true };
 export type PanelPath = string & { readonly [panelPathBrand]: true };
 export type ProfileName = string & { readonly [profileNameBrand]: true };
-export type PageIndex = number & { readonly [pageIndexBrand]: true };
+// Interface: Pages count from 1; the SDK's 0-based page is converted by the ticket that wires jumps.
+export type PageNumber = number & { readonly [pageNumberBrand]: true };
 export type CauseCode = string & { readonly [causeCodeBrand]: true };
 export type DiagnosticsKey = string & { readonly [diagnosticsKeyBrand]: true };
 export type LogTime = string & { readonly [logTimeBrand]: true };
@@ -101,12 +102,12 @@ export function profileName(
     : { ok: false, why: "invalid-profile-name" };
 }
 
-export function pageIndex(
+export function pageNumber(
   value: number,
-): BrandResult<PageIndex, "invalid-page-index"> {
-  return Number.isInteger(value) && value >= 0
-    ? { ok: true, value: value as PageIndex }
-    : { ok: false, why: "invalid-page-index" };
+): BrandResult<PageNumber, "invalid-page-number"> {
+  return Number.isInteger(value) && value >= 1
+    ? { ok: true, value: value as PageNumber }
+    : { ok: false, why: "invalid-page-number" };
 }
 
 export function controlId(
