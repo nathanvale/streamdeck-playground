@@ -555,12 +555,12 @@
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
     "red": [
-      "a failed read logs its Connector, error kind and recorded trace",
+      "a failed read logs its Connector, failure kind and recorded trace",
       "a process killed by its backstop timeout logs a noAnswer timeout trace"
     ]
   },
   {
-    "id": "failed-read-logs-a-constant-error-kind",
+    "id": "failed-read-logs-a-constant-failure-kind",
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
@@ -569,7 +569,7 @@
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
-    "red": ["a failed read logs its Connector, error kind and recorded trace"]
+    "red": ["a failed read logs its Connector, failure kind and recorded trace"]
   },
   {
     "id": "read-duration-always-zero",

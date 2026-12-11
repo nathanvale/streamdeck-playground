@@ -563,7 +563,7 @@ test("a send Intent on a readOnly Connector flashes warning", async () => {
   expect(rigged.connector.fetches()).toBe(1);
 });
 
-test("a failed read logs its Connector, error kind and recorded trace", async () => {
+test("a failed read logs its Connector, failure kind and recorded trace", async () => {
   const rigged = rig();
   await rigged.placed(copy);
 

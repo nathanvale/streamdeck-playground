@@ -130,6 +130,23 @@ test("a Deck log line round-trips through the SDK prefix", () => {
   expect(received).toEqual({ ok: true, value: sent });
 });
 
+test("a written Deck log line carries failureKind, and a line with errorKind is invalid", () => {
+  const written = formatDeckLogLine(
+    lineOf({
+      kind: "readFailed",
+      connector: valueOrThrow(connectorId("people")),
+      took: valueOrThrow(milliseconds(120)),
+      failureKind: "deadline",
+      trace: { kind: "noAnswer", why: "timeout" },
+    }),
+  );
+
+  expect(written).toContain('"failureKind":"deadline"');
+  expect(
+    parseDeckLogLine(written.replace('"failureKind"', '"errorKind"')),
+  ).toEqual({ ok: false, why: "invalid-deck-log" });
+});
+
 test("every kind of Deck log entry round-trips through the SDK prefix", () => {
   const seen = new Set<string>();
   for (let seed = 1; seed <= 400; seed += 1) {
