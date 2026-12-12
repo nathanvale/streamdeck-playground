@@ -35,3 +35,8 @@ test("a fraction, NaN or infinity is refused", () => {
   for (const value of [1.5, 0.5, Number.NaN, Number.POSITIVE_INFINITY])
     expect(pageNumber(value)).toEqual(refused);
 });
+
+test("a whole number past the safe integers is refused", () => {
+  for (const value of [Number.MAX_SAFE_INTEGER + 1, Number.MAX_VALUE])
+    expect(pageNumber(value)).toEqual(refused);
+});

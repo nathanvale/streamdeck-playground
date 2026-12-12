@@ -105,7 +105,7 @@ export function profileName(
 export function pageNumber(
   value: number,
 ): BrandResult<PageNumber, "invalid-page-number"> {
-  return Number.isInteger(value) && value >= 1
+  return Number.isSafeInteger(value) && value >= 1
     ? { ok: true, value: value as PageNumber }
     : { ok: false, why: "invalid-page-number" };
 }

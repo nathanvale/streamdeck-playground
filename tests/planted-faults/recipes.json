@@ -138,8 +138,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/contract/brands.ts",
-        "find": "Number.isInteger(value) && value >= 1",
-        "replace": "Number.isInteger(value) && value >= 0"
+        "find": "Number.isSafeInteger(value) && value >= 1",
+        "replace": "Number.isSafeInteger(value) && value >= 0"
       }
     ],
     "tests": ["packages/deck-kit/tests/page-number.test.ts"],
@@ -153,11 +153,23 @@
     "edits": [
       {
         "file": "packages/deck-kit/contract/brands.ts",
-        "find": "Number.isInteger(value) && value >= 1",
-        "replace": "Number.isInteger(value) && value > 1"
+        "find": "Number.isSafeInteger(value) && value >= 1",
+        "replace": "Number.isSafeInteger(value) && value > 1"
       }
     ],
     "tests": ["packages/deck-kit/tests/page-number.test.ts"],
     "red": ["page number 1 is accepted and page number 0 is refused"]
+  },
+  {
+    "id": "page-number-accepts-unsafe-integers",
+    "edits": [
+      {
+        "file": "packages/deck-kit/contract/brands.ts",
+        "find": "Number.isSafeInteger(value) && value >= 1",
+        "replace": "Number.isInteger(value) && value >= 1"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/page-number.test.ts"],
+    "red": ["a whole number past the safe integers is refused"]
   }
 ]
