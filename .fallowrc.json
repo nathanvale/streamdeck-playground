@@ -10,8 +10,16 @@
     "config/rule-docs.mjs",
     "config/template-rules.mjs",
     "scripts/check-recorded-health-sizes.ts",
+    "scripts/recorded-health-growth.ts",
+    "scripts/recorded-hit-keys.ts",
+    "scripts/recorded-hits-git.ts",
+    "scripts/recorded-hits-json.ts",
     "scripts/fallow-health-at-base-settings.ts",
     "scripts/check-names.ts",
+    "scripts/check-toolchain.ts",
+    "scripts/mise-adapter.ts",
+    "scripts/toolchain-diagnostics.ts",
+    "scripts/toolchain-workflows.ts",
     "scripts/check-standards-block.ts",
     "scripts/marked-block.ts",
     "scripts/glossary.ts",
@@ -26,7 +34,10 @@
     "scripts/public-declarations.ts",
     "scripts/surface-match.ts",
     "scripts/staged-texts.ts",
+    "scripts/package-lister.ts",
+    "scripts/kernel-pin.ts",
     "scripts/repository.ts",
+    "scripts/git-environment.ts",
     "scripts/process-runner.ts",
     "scripts/repo-settings.ts",
     "scripts/repository-settings/github-fixture-seam.ts",
@@ -43,11 +54,15 @@
   "ignoreExports": [
     {
       "file": "packages/deck-kit/contract/pieces.ts",
-      "exports": ["*"]
+      "exports": [
+        "*"
+      ]
     },
     {
       "file": "packages/deck-kit/contract/live-feed.ts",
-      "exports": ["*"]
+      "exports": [
+        "*"
+      ]
     }
   ],
   "entry": [
@@ -59,7 +74,9 @@
   ],
   "typeAware": {
     "enabled": true,
-    "projects": ["tsconfig.json"],
+    "projects": [
+      "tsconfig.json"
+    ],
     "require": "complete"
   },
   "audit": {
@@ -75,7 +92,9 @@
     "maxFileLines": 500,
     "thresholdOverrides": [
       {
-        "files": ["packages/deck-kit/tests/deck-core.test.ts"],
+        "files": [
+          "packages/deck-kit/tests/deck-core.test.ts"
+        ],
         "maxFileLines": 900
       }
     ]
@@ -148,95 +167,154 @@
     "zones": [
       {
         "name": "deck-kit-public",
-        "patterns": ["packages/deck-kit/index.ts"]
+        "patterns": [
+          "packages/deck-kit/index.ts"
+        ]
       },
       {
         "name": "contract",
-        "patterns": ["packages/deck-kit/contract/**"]
+        "patterns": [
+          "packages/deck-kit/contract/**"
+        ]
       },
       {
         "name": "core",
-        "patterns": ["packages/deck-kit/core/**"]
+        "patterns": [
+          "packages/deck-kit/core/**"
+        ]
       },
       {
         "name": "pieces",
-        "patterns": ["packages/deck-kit/pieces/**"]
+        "patterns": [
+          "packages/deck-kit/pieces/**"
+        ]
       },
       {
         "name": "stream-deck",
-        "patterns": ["packages/deck-kit/stream-deck/**"]
+        "patterns": [
+          "packages/deck-kit/stream-deck/**"
+        ]
       },
       {
         "name": "testing",
-        "patterns": ["packages/deck-kit/testing/**"]
+        "patterns": [
+          "packages/deck-kit/testing/**"
+        ]
       },
       {
         "name": "recipes",
-        "patterns": ["plugin/recipes/**"]
+        "patterns": [
+          "plugin/recipes/**"
+        ]
       },
       {
         "name": "tests",
-        "patterns": ["tests/**"]
+        "patterns": [
+          "tests/**"
+        ]
       },
       {
         "name": "scripts",
-        "patterns": ["scripts/**"]
+        "patterns": [
+          "scripts/**"
+        ]
       },
       {
         "name": "plugin",
-        "patterns": ["plugin/**"]
+        "patterns": [
+          "plugin/**"
+        ]
       },
       {
         "name": "entry",
-        "patterns": ["src/cli.ts", "src/commands.ts", "src/commands/**"]
+        "patterns": [
+          "src/cli.ts",
+          "src/commands.ts",
+          "src/commands/**"
+        ]
       },
       {
         "name": "rules",
-        "patterns": ["src/**/rules.ts"]
+        "patterns": [
+          "src/**/rules.ts"
+        ]
       },
       {
         "name": "shared",
-        "patterns": ["src/shared/**"]
+        "patterns": [
+          "src/shared/**"
+        ]
       },
       {
         "name": "subject",
-        "patterns": ["src/*/**"],
-        "autoDiscover": ["src"]
+        "patterns": [
+          "src/*/**"
+        ],
+        "autoDiscover": [
+          "src"
+        ]
       },
       {
         "name": "flat",
-        "patterns": ["src/**"]
+        "patterns": [
+          "src/**"
+        ]
       }
     ],
     "rules": [
       {
         "from": "entry",
-        "allow": ["entry", "rules", "shared", "subject", "flat"]
+        "allow": [
+          "entry",
+          "rules",
+          "shared",
+          "subject",
+          "flat"
+        ]
       },
       {
         "from": "flat",
-        "allow": ["flat", "rules"]
+        "allow": [
+          "flat",
+          "rules"
+        ]
       },
       {
         "from": "rules",
-        "allow": ["rules"]
+        "allow": [
+          "rules"
+        ]
       },
       {
         "from": "shared",
-        "allow": ["rules"]
+        "allow": [
+          "rules"
+        ]
       },
       {
         "from": "subject",
-        "allow": ["rules", "shared"]
+        "allow": [
+          "rules",
+          "shared"
+        ]
       },
       {
         "from": "plugin",
-        "allow": ["plugin", "flat", "deck-kit-public", "recipes"],
-        "allowTypeOnly": ["contract"]
+        "allow": [
+          "plugin",
+          "flat",
+          "deck-kit-public",
+          "recipes"
+        ],
+        "allowTypeOnly": [
+          "contract"
+        ]
       },
       {
         "from": "recipes",
-        "allow": ["deck-kit-public"]
+        "allow": [
+          "deck-kit-public"
+        ]
       },
       {
         "from": "tests",
@@ -253,7 +331,9 @@
           "deck-kit-public",
           "testing"
         ],
-        "allowTypeOnly": ["contract"]
+        "allowTypeOnly": [
+          "contract"
+        ]
       },
       {
         "from": "scripts",
@@ -271,27 +351,47 @@
       },
       {
         "from": "core",
-        "allow": ["core", "contract"]
+        "allow": [
+          "core",
+          "contract"
+        ]
       },
       {
         "from": "pieces",
-        "allow": ["pieces", "contract"]
+        "allow": [
+          "pieces",
+          "contract"
+        ]
       },
       {
         "from": "contract",
-        "allow": ["contract"]
+        "allow": [
+          "contract"
+        ]
       },
       {
         "from": "stream-deck",
-        "allow": ["stream-deck", "contract", "core"]
+        "allow": [
+          "stream-deck",
+          "contract",
+          "core"
+        ]
       },
       {
         "from": "testing",
-        "allow": ["testing", "contract"]
+        "allow": [
+          "testing",
+          "contract"
+        ]
       },
       {
         "from": "deck-kit-public",
-        "allow": ["contract", "core", "pieces", "stream-deck"]
+        "allow": [
+          "contract",
+          "core",
+          "pieces",
+          "stream-deck"
+        ]
       }
     ],
     "coverage": {
@@ -303,5 +403,7 @@
       ]
     }
   },
-  "rulePacks": ["fallow-deck-kit-rules.json"]
+  "rulePacks": [
+    "fallow-deck-kit-rules.json"
+  ]
 }
