@@ -3,6 +3,7 @@ import { realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { holdTestOutput } from "./quiet-test-output.ts";
 import {
+  faultResultStoreVariable,
   insideFolder,
   stopProcess,
   teardownMark,
@@ -53,6 +54,7 @@ function guard(runFolder: string, testRunProcess: number): void {
 }
 
 holdTestOutput();
+process.env[faultResultStoreVariable] = "off";
 
 const stateBase = testFolder("xdg-state-");
 process.env.XDG_STATE_HOME = stateBase;
