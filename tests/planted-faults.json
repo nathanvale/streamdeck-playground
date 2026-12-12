@@ -334,7 +334,7 @@
     ]
   },
   {
-    "id": "scheduled-callback-not-caught",
+    "id": "scheduled-run-not-caught",
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
@@ -343,7 +343,7 @@
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
-    "red": ["a scheduled callback that throws is logged and polling continues"]
+    "red": ["a scheduled run that throws is logged and polling continues"]
   },
   {
     "id": "first-failure-makes-stale",
@@ -555,21 +555,21 @@
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
     "red": [
-      "a failed read logs its Connector, error kind and recorded trace",
+      "a failed read logs its Connector, failure kind and recorded trace",
       "a process killed by its backstop timeout logs a noAnswer timeout trace"
     ]
   },
   {
-    "id": "failed-read-logs-a-constant-error-kind",
+    "id": "failed-read-logs-a-constant-failure-kind",
     "edits": [
       {
         "file": "packages/deck-kit/core/lane.ts",
-        "find": "errorKind: result.kind,",
-        "replace": "errorKind: \"feed\","
+        "find": "failureKind: result.kind,",
+        "replace": "failureKind: \"feed\","
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-core.test.ts"],
-    "red": ["a failed read logs its Connector, error kind and recorded trace"]
+    "red": ["a failed read logs its Connector, failure kind and recorded trace"]
   },
   {
     "id": "read-duration-always-zero",
@@ -713,8 +713,8 @@
     "edits": [
       {
         "file": "plugin/connectors/kernel-envelope.ts",
-        "find": "kind: errorKindOf(answer.causeCode, \"feed\"),\n    trace: answer.trace,",
-        "replace": "kind: errorKindOf(answer.causeCode, \"feed\"),\n    trace:\n      errorKindOf(answer.causeCode, \"feed\") === \"deadline\"\n        ? { kind: \"noAnswer\", why: \"timeout\" }\n        : answer.trace,"
+        "find": "kind: failureKindOf(answer.causeCode, \"feed\"),\n    trace: answer.trace,",
+        "replace": "kind: failureKindOf(answer.causeCode, \"feed\"),\n    trace:\n      failureKindOf(answer.causeCode, \"feed\") === \"deadline\"\n        ? { kind: \"noAnswer\", why: \"timeout\" }\n        : answer.trace,"
       }
     ],
     "tests": ["tests/connectors/kernel-envelope.test.ts"],
@@ -965,8 +965,8 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/deck-log-line.ts",
-        "find": "if (start < 0) return { ok: false, reason: \"not-deck-log\" };",
-        "replace": "if (start < 0) return { ok: false, reason: \"invalid-deck-log\" };"
+        "find": "if (start < 0) return { ok: false, why: \"not-deck-log\" };",
+        "replace": "if (start < 0) return { ok: false, why: \"invalid-deck-log\" };"
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
@@ -977,7 +977,7 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/deck-log-line.ts",
-        "find": "  try {\n    json = JSON.parse(line.slice(start + marker.length));\n  } catch {\n    return { ok: false, reason: \"invalid-deck-log\" };\n  }",
+        "find": "  try {\n    json = JSON.parse(line.slice(start + marker.length));\n  } catch {\n    return { ok: false, why: \"invalid-deck-log\" };\n  }",
         "replace": "  json = JSON.parse(line.slice(start + marker.length));"
       }
     ],
@@ -1019,12 +1019,26 @@
     "edits": [
       {
         "file": "packages/deck-kit/core/deck-log-line.ts",
-        "find": "? { kind: \"readFailed\", connector, took, errorKind, trace }",
-        "replace": "? { kind: \"readFailed\", connector, took: 0, errorKind, trace }"
+        "find": "? { kind: \"readFailed\", connector, took, failureKind, trace }",
+        "replace": "? { kind: \"readFailed\", connector, took: 0, failureKind, trace }"
       }
     ],
     "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
     "red": ["every kind of Deck log entry round-trips through the SDK prefix"]
+  },
+  {
+    "id": "old-log-line-failure-kind-dropped",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "      ? \"failureKind\"\n      : \"errorKind\";",
+        "replace": "      ? \"failureKind\"\n      : \"failureKind\";"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": [
+      "an old Deck log line with errorKind reads back with its failure kind"
+    ]
   },
   {
     "id": "trace-loses-its-run-id",

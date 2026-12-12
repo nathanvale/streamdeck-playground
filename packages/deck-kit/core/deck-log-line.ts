@@ -13,7 +13,7 @@ import type {
   ControlId,
   Milliseconds,
 } from "../contract/brands.ts";
-import type { CallTrace, ConnectorErrorKind } from "../contract/connector.ts";
+import type { CallTrace, ConnectorFailureKind } from "../contract/connector.ts";
 import type {
   DeckEvent,
   DeckLog,
@@ -22,7 +22,7 @@ import type {
 } from "../contract/deck-core.ts";
 
 const marker = "deck-log/1 ";
-const errorKinds: ReadonlyArray<ConnectorErrorKind> = [
+const failureKinds: ReadonlyArray<ConnectorFailureKind> = [
   "feed",
   "setting",
   "token",
@@ -74,7 +74,7 @@ function tookOf(entry: unknown): Milliseconds | undefined {
 function keyOf(value: unknown): ReturnType<typeof diagnosticsKey> {
   return typeof value === "string" && !value.includes("/")
     ? diagnosticsKey(`${value}.jsonl`)
-    : { ok: false, reason: "invalid-diagnostics-key" };
+    : { ok: false, why: "invalid-diagnostics-key" };
 }
 
 function traceOf(entry: unknown): CallTrace | undefined {
@@ -96,6 +96,18 @@ function traceOf(entry: unknown): CallTrace | undefined {
     : undefined;
 }
 
+function failureKindOrOldErrorKind(
+  entry: unknown,
+): ConnectorFailureKind | undefined {
+  const field =
+    typeof entry === "object" &&
+    entry !== null &&
+    Object.hasOwn(entry, "failureKind")
+      ? "failureKind"
+      : "errorKind";
+  return oneOf(fieldOf(entry, field), failureKinds);
+}
+
 type Reader = (entry: unknown) => DeckLog | undefined;
 
 const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
@@ -109,10 +121,10 @@ const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
   readFailed: (entry) => {
     const connector = connectorOf(entry);
     const took = tookOf(entry);
-    const errorKind = oneOf(fieldOf(entry, "errorKind"), errorKinds);
+    const failureKind = failureKindOrOldErrorKind(entry);
     const trace = traceOf(entry);
-    return connector && took !== undefined && errorKind && trace
-      ? { kind: "readFailed", connector, took, errorKind, trace }
+    return connector && took !== undefined && failureKind && trace
+      ? { kind: "readFailed", connector, took, failureKind, trace }
       : undefined;
   },
   sendLanded: (entry) => {
@@ -127,10 +139,10 @@ const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
     const connector = connectorOf(entry);
     const control = controlOf(entry);
     const took = tookOf(entry);
-    const errorKind = oneOf(fieldOf(entry, "errorKind"), errorKinds);
+    const failureKind = failureKindOrOldErrorKind(entry);
     const trace = traceOf(entry);
-    return connector && control && took !== undefined && errorKind && trace
-      ? { kind: "sendRefused", connector, control, took, errorKind, trace }
+    return connector && control && took !== undefined && failureKind && trace
+      ? { kind: "sendRefused", connector, control, took, failureKind, trace }
       : undefined;
   },
   sendUnknown: (entry) => {
@@ -178,18 +190,18 @@ function entryOf(value: unknown): DeckLog | undefined {
 
 export const parseDeckLogLine: typeof parseDeckLogLineSignature = (line) => {
   const start = line.indexOf(marker);
-  if (start < 0) return { ok: false, reason: "not-deck-log" };
+  if (start < 0) return { ok: false, why: "not-deck-log" };
   let json: unknown;
   try {
     json = JSON.parse(line.slice(start + marker.length));
   } catch {
-    return { ok: false, reason: "invalid-deck-log" };
+    return { ok: false, why: "invalid-deck-log" };
   }
   const at = textOf(fieldOf(json, "at"), logTime);
   const entry = entryOf(fieldOf(json, "entry"));
   return at !== undefined && entry !== undefined
     ? { ok: true, value: { at, entry } }
-    : { ok: false, reason: "invalid-deck-log" };
+    : { ok: false, why: "invalid-deck-log" };
 };
 
 export function formatDeckLogLine(line: DeckLogLine): string {

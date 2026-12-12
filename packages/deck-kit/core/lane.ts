@@ -278,7 +278,7 @@ export class Lane<Shared> implements LaneBase {
           connector: id,
           control: active.control,
           took,
-          errorKind: outcome.errorKind,
+          failureKind: outcome.failureKind,
           trace: outcome.trace,
         });
         this.#queued = undefined;
@@ -344,7 +344,7 @@ export class Lane<Shared> implements LaneBase {
       kind: "readFailed",
       connector: id,
       took,
-      errorKind: result.kind,
+      failureKind: result.kind,
       trace: result.trace,
     });
     if (this.#failures < this.#timing.staleAfterFailures) return;

@@ -3,7 +3,7 @@ import type {
   LayoutKey,
   LayoutPath,
   NoteLink,
-  PageIndex,
+  PageNumber,
   PanelPath,
   ProfileName,
   StripPoint,
@@ -35,7 +35,7 @@ export type Intent<Shared, View> =
   | {
       readonly kind: "jump";
       readonly profile: ProfileName;
-      readonly page: PageIndex;
+      readonly page: PageNumber;
     };
 
 export type Gesture<Shared, View> = (

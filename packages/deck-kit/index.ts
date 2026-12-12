@@ -32,7 +32,7 @@ export type {
   LogFolder,
   LogTime,
   Milliseconds,
-  PageIndex,
+  PageNumber,
   PanelPath,
   ProfileName,
   StripCoordinate,

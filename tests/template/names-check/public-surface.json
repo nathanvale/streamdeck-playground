@@ -1,5 +1,9 @@
 {
-  "exports": ["src/**/*.ts"],
+  "exports": [
+    "src/**/*.ts",
+    "packages/deck-kit/index.ts",
+    "packages/deck-kit/testing/index.ts"
+  ],
   "consumedExports": [],
   "importers": [],
   "templateDeclarations": ["src/commands.ts#commands"],

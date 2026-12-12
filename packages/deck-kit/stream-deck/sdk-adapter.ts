@@ -173,9 +173,9 @@ export function sdkAdapter(
     surface,
     open,
     now: nowMilliseconds,
-    schedule: (callback, delay) => {
+    schedule: (run, delay) => {
       const timer = setTimeout(() => {
-        void callback();
+        void run();
       }, delay);
       return () => {
         clearTimeout(timer);

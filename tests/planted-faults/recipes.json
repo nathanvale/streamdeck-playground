@@ -132,5 +132,44 @@
     "red": [
       "a reading that has never succeeded draws an Offline card with no person"
     ]
+  },
+  {
+    "id": "page-number-accepts-zero",
+    "edits": [
+      {
+        "file": "packages/deck-kit/contract/brands.ts",
+        "find": "Number.isSafeInteger(value) && value >= 1",
+        "replace": "Number.isSafeInteger(value) && value >= 0"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/page-number.test.ts"],
+    "red": [
+      "page number 1 is accepted and page number 0 is refused",
+      "every whole number below 1 is refused"
+    ]
+  },
+  {
+    "id": "page-number-refuses-one",
+    "edits": [
+      {
+        "file": "packages/deck-kit/contract/brands.ts",
+        "find": "Number.isSafeInteger(value) && value >= 1",
+        "replace": "Number.isSafeInteger(value) && value > 1"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/page-number.test.ts"],
+    "red": ["page number 1 is accepted and page number 0 is refused"]
+  },
+  {
+    "id": "page-number-accepts-unsafe-integers",
+    "edits": [
+      {
+        "file": "packages/deck-kit/contract/brands.ts",
+        "find": "Number.isSafeInteger(value) && value >= 1",
+        "replace": "Number.isInteger(value) && value >= 1"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/page-number.test.ts"],
+    "red": ["a whole number past the safe integers is refused"]
   }
 ]

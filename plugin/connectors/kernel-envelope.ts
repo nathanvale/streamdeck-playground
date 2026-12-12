@@ -1,5 +1,5 @@
 import { causeCode, diagnosticsKey, fieldOf } from "deck-kit";
-import type { CallTrace, CauseCode, ConnectorErrorKind } from "deck-kit";
+import type { CallTrace, CauseCode, ConnectorFailureKind } from "deck-kit";
 
 type AnsweredTrace = Exclude<CallTrace, { kind: "noAnswer" }>;
 type NoAnswerTrace = Extract<CallTrace, { kind: "noAnswer" }>;
@@ -27,7 +27,7 @@ type EnvelopeRead =
   | { readonly ok: true; readonly data: unknown; readonly trace: AnsweredTrace }
   | {
       readonly ok: false;
-      readonly kind: ConnectorErrorKind;
+      readonly kind: ConnectorFailureKind;
       readonly trace: CallTrace;
     };
 
@@ -39,7 +39,7 @@ type EnvelopeSend =
     }
   | {
       readonly kind: "refused";
-      readonly errorKind: ConnectorErrorKind;
+      readonly failureKind: ConnectorFailureKind;
       readonly trace: CallTrace;
     }
   | { readonly kind: "unknown"; readonly trace: CallTrace };
@@ -98,7 +98,7 @@ export function readEnvelope(stdout: string): EnvelopeReading {
   };
 }
 
-const causeErrorKinds: ReadonlyMap<string, ConnectorErrorKind> = new Map([
+const causeFailureKinds: ReadonlyMap<string, ConnectorFailureKind> = new Map([
   ["DOMAIN_LIGHT_SETTING_MISSING", "setting"],
   ["DOMAIN_LIGHT_SETTING_INVALID", "setting"],
   ["DOMAIN_AC_SETTING_MISSING", "setting"],
@@ -122,12 +122,12 @@ const causeErrorKinds: ReadonlyMap<string, ConnectorErrorKind> = new Map([
   ["DOMAIN_AC_REFUSED", "refused"],
 ]);
 
-function errorKindOf(
+function failureKindOf(
   code: CauseCode,
-  fallback: ConnectorErrorKind,
-): ConnectorErrorKind {
+  fallback: ConnectorFailureKind,
+): ConnectorFailureKind {
   if (code.startsWith("DOMAIN_DEADLINE_")) return "deadline";
-  return causeErrorKinds.get(code) ?? fallback;
+  return causeFailureKinds.get(code) ?? fallback;
 }
 
 function readOfEnvelope(stdout: string, command: string): EnvelopeRead {
@@ -139,7 +139,7 @@ function readOfEnvelope(stdout: string, command: string): EnvelopeRead {
     return { ok: true, data: answer.data, trace: answer.trace };
   return {
     ok: false,
-    kind: errorKindOf(answer.causeCode, "feed"),
+    kind: failureKindOf(answer.causeCode, "feed"),
     trace: answer.trace,
   };
 }
@@ -184,7 +184,7 @@ function sendOfEnvelope(stdout: string, command: string): EnvelopeSend {
   if (answer.transactionState === "unchanged")
     return {
       kind: "refused",
-      errorKind: errorKindOf(answer.causeCode, "refused"),
+      failureKind: failureKindOf(answer.causeCode, "refused"),
       trace: answer.trace,
     };
   return { kind: "unknown", trace: answer.trace };
@@ -210,7 +210,7 @@ export function sendOutcome(
     case "failedToStart":
       return {
         kind: "refused",
-        errorKind: "unreachable",
+        failureKind: "unreachable",
         trace: { kind: "noAnswer", why: "noEnvelope" },
       };
     default:

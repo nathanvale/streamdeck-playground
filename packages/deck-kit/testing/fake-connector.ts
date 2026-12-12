@@ -2,7 +2,7 @@ import { connectorId, milliseconds, valueOrThrow } from "../contract/brands.ts";
 import type {
   CallTrace,
   Connector,
-  ConnectorErrorKind,
+  ConnectorFailureKind,
   ConnectorResult,
   SendOutcome,
 } from "../contract/connector.ts";
@@ -22,7 +22,7 @@ export type FakeConnector<Shared> = {
   readonly connector: Connector<Shared>;
   readonly answer: (...answers: ReadonlyArray<FakeAnswer<Shared>>) => void;
   readonly land: (data: Shared) => void;
-  readonly fail: (kind: ConnectorErrorKind, trace: CallTrace) => void;
+  readonly fail: (kind: ConnectorFailureKind, trace: CallTrace) => void;
   readonly reject: () => void;
   readonly fetches: () => number;
   readonly waiting: () => number;
@@ -32,7 +32,7 @@ export type FakeConnector<Shared> = {
   ) => void;
   readonly landSend: (state: Shared) => void;
   readonly refuseSend: (
-    errorKind: ConnectorErrorKind,
+    failureKind: ConnectorFailureKind,
     trace: CallTrace,
   ) => void;
   readonly unknownSend: (trace: CallTrace) => void;
@@ -154,8 +154,8 @@ export function fakeConnector<Shared>(options: {
     landSend: (state) => {
       settleOldestSend({ kind: "landed", state });
     },
-    refuseSend: (errorKind, trace) => {
-      settleOldestSend({ kind: "refused", errorKind, trace });
+    refuseSend: (failureKind, trace) => {
+      settleOldestSend({ kind: "refused", failureKind, trace });
     },
     unknownSend: (trace) => {
       settleOldestSend({ kind: "unknown", trace });

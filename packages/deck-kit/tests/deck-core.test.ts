@@ -9,7 +9,7 @@ import {
   valueOrThrow,
 } from "../index.ts";
 import type { CallTrace, Connector, DeckLog } from "../index.ts";
-import { pageIndex, profileName } from "../contract/brands.ts";
+import { pageNumber, profileName } from "../contract/brands.ts";
 import { fakeConnector } from "../testing/index.ts";
 import {
   ada,
@@ -347,7 +347,7 @@ test("a Connector call that rejects is logged and counts as a failed read", asyn
   expect(labels(rigged).at(-1)).toContain("Offline");
 });
 
-test("a scheduled callback that throws is logged and polling continues", async () => {
+test("a scheduled run that throws is logged and polling continues", async () => {
   const rigged = rig({
     recipe: {
       ...stepKey,
@@ -535,7 +535,7 @@ test("a jump Intent flashes warning and logs jump", async () => {
       press: {
         kind: "jump",
         profile: valueOrThrow(profileName("Wiki Deck")),
-        page: valueOrThrow(pageIndex(1)),
+        page: valueOrThrow(pageNumber(1)),
       },
     }),
   });
@@ -563,7 +563,7 @@ test("a send Intent on a readOnly Connector flashes warning", async () => {
   expect(rigged.connector.fetches()).toBe(1);
 });
 
-test("a failed read logs its Connector, error kind and recorded trace", async () => {
+test("a failed read logs its Connector, failure kind and recorded trace", async () => {
   const rigged = rig();
   await rigged.placed(copy);
 
@@ -575,7 +575,7 @@ test("a failed read logs its Connector, error kind and recorded trace", async ()
       kind: "readFailed",
       connector: people,
       took: valueOrThrow(milliseconds(0)),
-      errorKind: "deadline",
+      failureKind: "deadline",
       trace: recorded,
     },
   ]);
@@ -619,7 +619,7 @@ test("a rejected Connector call logs a noAnswer rejected trace", async () => {
 
   const failed = ofKind(rigged, "readFailed");
   expect(failed.map((entry) => entry.trace)).toEqual([rejected]);
-  expect(failed.map((entry) => entry.errorKind)).toEqual(["unreachable"]);
+  expect(failed.map((entry) => entry.failureKind)).toEqual(["unreachable"]);
 });
 
 test("the reading's change to stale and back is logged once each", async () => {

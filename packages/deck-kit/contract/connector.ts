@@ -5,7 +5,7 @@ import type {
   Milliseconds,
 } from "./brands.ts";
 
-export type ConnectorErrorKind =
+export type ConnectorFailureKind =
   | "feed"
   | "setting"
   | "token"
@@ -34,13 +34,13 @@ export type ConnectorResult<Value> =
   | { readonly ok: true; readonly data: Value }
   | {
       readonly ok: false;
-      readonly kind: ConnectorErrorKind;
+      readonly kind: ConnectorFailureKind;
       readonly trace: CallTrace;
     };
 
 export type WatchEvent<Shared> =
   | { readonly kind: "state"; readonly state: Shared }
-  | { readonly kind: "lost"; readonly errorKind: ConnectorErrorKind }
+  | { readonly kind: "lost"; readonly failureKind: ConnectorFailureKind }
   | { readonly kind: "restored" };
 
 export type WatchHandle = { readonly stop: () => void };
@@ -63,7 +63,7 @@ export type SendOutcome<Shared> =
   | { readonly kind: "landed"; readonly state: Shared }
   | {
       readonly kind: "refused";
-      readonly errorKind: ConnectorErrorKind;
+      readonly failureKind: ConnectorFailureKind;
       readonly trace: CallTrace;
     }
   | { readonly kind: "unknown"; readonly trace: CallTrace };

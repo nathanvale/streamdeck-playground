@@ -11,7 +11,7 @@ import {
 } from "../index.ts";
 import type {
   CallTrace,
-  ConnectorErrorKind,
+  ConnectorFailureKind,
   DeckLog,
   DeckLogLine,
 } from "../index.ts";
@@ -30,7 +30,7 @@ function lineOf(entry: DeckLog): DeckLogLine {
   return { at: valueOrThrow(logTime("2026-12-04T03:04:05.000Z")), entry };
 }
 
-const errorKinds: ReadonlyArray<ConnectorErrorKind> = [
+const failureKinds: ReadonlyArray<ConnectorFailureKind> = [
   "feed",
   "setting",
   "token",
@@ -80,13 +80,13 @@ function entryFrom(random: Random): DeckLog {
     controlId(`control-${String(random.below(50))}`),
   );
   const took = valueOrThrow(milliseconds(random.below(5000)));
-  const errorKind = random.pick(errorKinds);
+  const failureKind = random.pick(failureKinds);
   const trace = traceFrom(random);
   const entries: ReadonlyArray<DeckLog> = [
     { kind: "readLanded", connector, took },
-    { kind: "readFailed", connector, took, errorKind, trace },
+    { kind: "readFailed", connector, took, failureKind, trace },
     { kind: "sendLanded", connector, control, took },
-    { kind: "sendRefused", connector, control, took, errorKind, trace },
+    { kind: "sendRefused", connector, control, took, failureKind, trace },
     { kind: "sendUnknown", connector, control, took, trace },
     { kind: "wentStale", connector },
     { kind: "wentFresh", connector },
@@ -117,7 +117,7 @@ test("a Deck log line round-trips through the SDK prefix", () => {
     kind: "readFailed",
     connector: valueOrThrow(connectorId("people")),
     took: valueOrThrow(milliseconds(120)),
-    errorKind: "deadline",
+    failureKind: "deadline",
     trace: {
       kind: "recorded",
       causeCode: valueOrThrow(causeCode("DOMAIN_DEADLINE_UNCHANGED")),
@@ -128,6 +128,79 @@ test("a Deck log line round-trips through the SDK prefix", () => {
   const received = parseDeckLogLine(sdkLine(sent));
 
   expect(received).toEqual({ ok: true, value: sent });
+});
+
+function failedEntries(failureKind: ConnectorFailureKind): DeckLog[] {
+  const connector = valueOrThrow(connectorId("people"));
+  const took = valueOrThrow(milliseconds(120));
+  const trace: CallTrace = { kind: "noAnswer", why: "timeout" };
+  return [
+    { kind: "readFailed", connector, took, failureKind, trace },
+    {
+      kind: "sendRefused",
+      connector,
+      control: valueOrThrow(controlId("light")),
+      took,
+      failureKind,
+      trace,
+    },
+  ];
+}
+
+test("a written Deck log line carries failureKind and never errorKind", () => {
+  for (const entry of failedEntries("deadline")) {
+    const written = formatDeckLogLine(lineOf(entry));
+
+    expect(written).toContain('"failureKind":"deadline"');
+    expect(written).not.toContain("errorKind");
+  }
+});
+
+test("an old Deck log line with errorKind reads back with its failure kind", () => {
+  for (const failureKind of failureKinds)
+    for (const entry of failedEntries(failureKind)) {
+      const sent = lineOf(entry);
+      const old = formatDeckLogLine(sent).replace(
+        '"failureKind"',
+        '"errorKind"',
+      );
+
+      expect(parseDeckLogLine(old)).toEqual({ ok: true, value: sent });
+    }
+});
+
+test("an old Deck log line with an unknown errorKind is invalid", () => {
+  for (const entry of failedEntries("deadline")) {
+    const old = formatDeckLogLine(lineOf(entry)).replace(
+      '"failureKind":"deadline"',
+      '"errorKind":"sideways"',
+    );
+
+    expect(parseDeckLogLine(old)).toEqual({
+      ok: false,
+      why: "invalid-deck-log",
+    });
+  }
+});
+
+test("when a line carries both fields, failureKind wins over errorKind", () => {
+  for (const entry of failedEntries("deadline")) {
+    const sent = lineOf(entry);
+    const both = formatDeckLogLine(sent).replace(
+      '"failureKind":"deadline"',
+      '"errorKind":"token","failureKind":"deadline"',
+    );
+    const badCurrent = formatDeckLogLine(sent).replace(
+      '"failureKind":"deadline"',
+      '"errorKind":"deadline","failureKind":"sideways"',
+    );
+
+    expect(parseDeckLogLine(both)).toEqual({ ok: true, value: sent });
+    expect(parseDeckLogLine(badCurrent)).toEqual({
+      ok: false,
+      why: "invalid-deck-log",
+    });
+  }
 });
 
 test("every kind of Deck log entry round-trips through the SDK prefix", () => {
@@ -145,7 +218,7 @@ test("every kind of Deck log entry round-trips through the SDK prefix", () => {
 test("a line without the marker is not a Deck log", () => {
   expect(
     parseDeckLogLine('2026-12-04T03:04:05.678Z INFO  people: {"count":3}'),
-  ).toEqual({ ok: false, reason: "not-deck-log" });
+  ).toEqual({ ok: false, why: "not-deck-log" });
 });
 
 test("a line with the marker and a broken payload is an invalid Deck log", () => {
@@ -153,7 +226,7 @@ test("a line with the marker and a broken payload is an invalid Deck log", () =>
     parseDeckLogLine(
       "2026-12-04T03:04:05.678Z INFO  deck: deck-log/1 {not json",
     ),
-  ).toEqual({ ok: false, reason: "invalid-deck-log" });
+  ).toEqual({ ok: false, why: "invalid-deck-log" });
 });
 
 test("a Deck log with an unknown kind, a bad time or a bad field is invalid", () => {
@@ -173,6 +246,6 @@ test("a Deck log with an unknown kind, a bad time or a bad field is invalid", ()
   for (const payload of broken)
     expect(parseDeckLogLine(`deck: deck-log/1 ${payload}`)).toEqual({
       ok: false,
-      reason: "invalid-deck-log",
+      why: "invalid-deck-log",
     });
 });

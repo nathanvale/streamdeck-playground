@@ -4,13 +4,13 @@ import type { Milliseconds } from "../contract/brands.ts";
 type Timer = {
   readonly id: number;
   readonly due: number;
-  readonly callback: () => Promise<void>;
+  readonly run: () => Promise<void>;
 };
 
 export type FakeClock = {
   readonly now: () => Milliseconds;
   readonly schedule: (
-    callback: () => Promise<void>,
+    run: () => Promise<void>,
     delay: Milliseconds,
   ) => () => void;
   readonly advance: (by: number) => Promise<void>;
@@ -30,10 +30,10 @@ export function fakeClock(start = 0): FakeClock {
 
   return {
     now: () => valueOrThrow(milliseconds(current)),
-    schedule: (callback, delay) => {
+    schedule: (run, delay) => {
       nextId += 1;
       const id = nextId;
-      timers.set(id, { id, due: current + delay, callback });
+      timers.set(id, { id, due: current + delay, run });
       return () => {
         timers.delete(id);
       };
@@ -43,7 +43,7 @@ export function fakeClock(start = 0): FakeClock {
       for (let due = earliest(limit); due; due = earliest(limit)) {
         timers.delete(due.id);
         current = Math.max(current, due.due);
-        await due.callback();
+        await due.run();
       }
       current = limit;
     },
