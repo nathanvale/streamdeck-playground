@@ -130,21 +130,77 @@ test("a Deck log line round-trips through the SDK prefix", () => {
   expect(received).toEqual({ ok: true, value: sent });
 });
 
-test("a written Deck log line carries failureKind, and a line with errorKind is invalid", () => {
-  const written = formatDeckLogLine(
-    lineOf({
-      kind: "readFailed",
-      connector: valueOrThrow(connectorId("people")),
-      took: valueOrThrow(milliseconds(120)),
-      failureKind: "deadline",
-      trace: { kind: "noAnswer", why: "timeout" },
-    }),
-  );
+function failedEntries(failureKind: ConnectorFailureKind): DeckLog[] {
+  const connector = valueOrThrow(connectorId("people"));
+  const took = valueOrThrow(milliseconds(120));
+  const trace: CallTrace = { kind: "noAnswer", why: "timeout" };
+  return [
+    { kind: "readFailed", connector, took, failureKind, trace },
+    {
+      kind: "sendRefused",
+      connector,
+      control: valueOrThrow(controlId("light")),
+      took,
+      failureKind,
+      trace,
+    },
+  ];
+}
 
-  expect(written).toContain('"failureKind":"deadline"');
-  expect(
-    parseDeckLogLine(written.replace('"failureKind"', '"errorKind"')),
-  ).toEqual({ ok: false, why: "invalid-deck-log" });
+test("a written Deck log line carries failureKind and never errorKind", () => {
+  for (const entry of failedEntries("deadline")) {
+    const written = formatDeckLogLine(lineOf(entry));
+
+    expect(written).toContain('"failureKind":"deadline"');
+    expect(written).not.toContain("errorKind");
+  }
+});
+
+test("an old Deck log line with errorKind reads back with its failure kind", () => {
+  for (const failureKind of failureKinds)
+    for (const entry of failedEntries(failureKind)) {
+      const sent = lineOf(entry);
+      const old = formatDeckLogLine(sent).replace(
+        '"failureKind"',
+        '"errorKind"',
+      );
+
+      expect(parseDeckLogLine(old)).toEqual({ ok: true, value: sent });
+    }
+});
+
+test("an old Deck log line with an unknown errorKind is invalid", () => {
+  for (const entry of failedEntries("deadline")) {
+    const old = formatDeckLogLine(lineOf(entry)).replace(
+      '"failureKind":"deadline"',
+      '"errorKind":"sideways"',
+    );
+
+    expect(parseDeckLogLine(old)).toEqual({
+      ok: false,
+      why: "invalid-deck-log",
+    });
+  }
+});
+
+test("when a line carries both fields, failureKind wins over errorKind", () => {
+  for (const entry of failedEntries("deadline")) {
+    const sent = lineOf(entry);
+    const both = formatDeckLogLine(sent).replace(
+      '"failureKind":"deadline"',
+      '"errorKind":"token","failureKind":"deadline"',
+    );
+    const badCurrent = formatDeckLogLine(sent).replace(
+      '"failureKind":"deadline"',
+      '"errorKind":"deadline","failureKind":"sideways"',
+    );
+
+    expect(parseDeckLogLine(both)).toEqual({ ok: true, value: sent });
+    expect(parseDeckLogLine(badCurrent)).toEqual({
+      ok: false,
+      why: "invalid-deck-log",
+    });
+  }
 });
 
 test("every kind of Deck log entry round-trips through the SDK prefix", () => {

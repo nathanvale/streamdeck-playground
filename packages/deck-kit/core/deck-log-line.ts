@@ -96,6 +96,18 @@ function traceOf(entry: unknown): CallTrace | undefined {
     : undefined;
 }
 
+function failureKindOrOldErrorKind(
+  entry: unknown,
+): ConnectorFailureKind | undefined {
+  const field =
+    typeof entry === "object" &&
+    entry !== null &&
+    Object.hasOwn(entry, "failureKind")
+      ? "failureKind"
+      : "errorKind";
+  return oneOf(fieldOf(entry, field), failureKinds);
+}
+
 type Reader = (entry: unknown) => DeckLog | undefined;
 
 const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
@@ -109,7 +121,7 @@ const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
   readFailed: (entry) => {
     const connector = connectorOf(entry);
     const took = tookOf(entry);
-    const failureKind = oneOf(fieldOf(entry, "failureKind"), failureKinds);
+    const failureKind = failureKindOrOldErrorKind(entry);
     const trace = traceOf(entry);
     return connector && took !== undefined && failureKind && trace
       ? { kind: "readFailed", connector, took, failureKind, trace }
@@ -127,7 +139,7 @@ const readers: Readonly<Record<DeckLog["kind"], Reader>> = {
     const connector = connectorOf(entry);
     const control = controlOf(entry);
     const took = tookOf(entry);
-    const failureKind = oneOf(fieldOf(entry, "failureKind"), failureKinds);
+    const failureKind = failureKindOrOldErrorKind(entry);
     const trace = traceOf(entry);
     return connector && control && took !== undefined && failureKind && trace
       ? { kind: "sendRefused", connector, control, took, failureKind, trace }

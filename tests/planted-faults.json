@@ -1027,6 +1027,20 @@
     "red": ["every kind of Deck log entry round-trips through the SDK prefix"]
   },
   {
+    "id": "old-log-line-failure-kind-dropped",
+    "edits": [
+      {
+        "file": "packages/deck-kit/core/deck-log-line.ts",
+        "find": "      ? \"failureKind\"\n      : \"errorKind\";",
+        "replace": "      ? \"failureKind\"\n      : \"failureKind\";"
+      }
+    ],
+    "tests": ["packages/deck-kit/tests/deck-log-line.test.ts"],
+    "red": [
+      "an old Deck log line with errorKind reads back with its failure kind"
+    ]
+  },
+  {
     "id": "trace-loses-its-run-id",
     "edits": [
       {
