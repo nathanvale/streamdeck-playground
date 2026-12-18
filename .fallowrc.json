@@ -213,6 +213,10 @@
         "patterns": ["tests/**"]
       },
       {
+        "name": "strict-text",
+        "patterns": ["scripts/strict-text.ts"]
+      },
+      {
         "name": "scripts",
         "patterns": ["scripts/**"]
       },
@@ -245,23 +249,23 @@
     "rules": [
       {
         "from": "entry",
-        "allow": ["entry", "rules", "shared", "subject", "flat"]
+        "allow": ["entry", "rules", "shared", "subject", "flat", "strict-text"]
       },
       {
         "from": "flat",
-        "allow": ["flat", "rules"]
+        "allow": ["flat", "rules", "strict-text"]
       },
       {
         "from": "rules",
-        "allow": ["rules"]
+        "allow": ["rules", "strict-text"]
       },
       {
         "from": "shared",
-        "allow": ["rules"]
+        "allow": ["rules", "strict-text"]
       },
       {
         "from": "subject",
-        "allow": ["rules", "shared"]
+        "allow": ["rules", "shared", "strict-text"]
       },
       {
         "from": "plugin",
@@ -286,7 +290,8 @@
           "flat",
           "deck-kit-public",
           "testing",
-          "test-run-report"
+          "test-run-report",
+          "strict-text"
         ],
         "allowTypeOnly": ["contract"]
       },
@@ -302,7 +307,8 @@
           "subject",
           "flat",
           "deck-kit-public",
-          "test-run-report"
+          "test-run-report",
+          "strict-text"
         ]
       },
       {
@@ -331,6 +337,10 @@
       },
       {
         "from": "test-run-report",
+        "allow": []
+      },
+      {
+        "from": "strict-text",
         "allow": []
       }
     ],
