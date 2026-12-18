@@ -64,7 +64,7 @@ test("ac read refuses missing airConditioner with DOMAIN_AC_ENTITY_MISSING and r
       "read",
       "--json",
     );
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     const envelope = parseEnvelope(ran.stdout);
     expect(envelope).toMatchObject({
       commandIdentity: "streamdeck-playground.ac-read",

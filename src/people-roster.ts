@@ -81,8 +81,11 @@ export function readRoster(text: string): RosterReading {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    return { kind: "malformed", reason: "The roster file is not JSON." };
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { kind: "malformed", reason: "The roster file is not JSON." };
+    }
+    throw error;
   }
   const list: unknown =
     typeof parsed === "object" && parsed !== null

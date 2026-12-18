@@ -30,14 +30,11 @@ function trimmedField(source: object, field: string): string | undefined {
 function validBaseUrl(value: string | undefined): string | undefined {
   if (value === undefined || value.includes("?") || value.includes("#"))
     return undefined;
-  try {
-    const { protocol } = new URL(value);
-    return protocol === "http:" || protocol === "https:"
-      ? value.replace(/\/+$/, "")
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const parsed = URL.parse(value);
+  if (parsed === null) return undefined;
+  return parsed.protocol === "http:" || parsed.protocol === "https:"
+    ? value.replace(/\/+$/, "")
+    : undefined;
 }
 
 function validTokenReference(value: string | undefined): string | undefined {
@@ -87,12 +84,15 @@ export function parseAcDialConfig(text: string): AcConfigParseResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    return {
-      ok: false,
-      kind: "config",
-      reason: "The AC dial setting file is not valid JSON.",
-    };
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return {
+        ok: false,
+        kind: "config",
+        reason: "The AC dial setting file is not valid JSON.",
+      };
+    }
+    throw error;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return {

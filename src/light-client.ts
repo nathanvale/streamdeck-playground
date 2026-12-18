@@ -1,4 +1,5 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
+import { readJsonText } from "./command-defaults.ts";
 import {
   brightnessPercent,
   maxBrightnessPercent,
@@ -14,11 +15,38 @@ type HomeAssistantLightState =
 
 type LightClientResult =
   | { readonly ok: true; readonly output: LightCliOutput }
-  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+  | {
+      readonly ok: false;
+      readonly kind: "unreachable" | "refused";
+      readonly cause?: unknown;
+    };
 
 type TokenFetchResult =
   | { readonly ok: true; readonly token: string }
-  | { readonly ok: false };
+  | { readonly ok: false; readonly cause?: unknown };
+
+export type FetchRequest = (
+  url: string,
+  init: RequestInit,
+) => Promise<Response>;
+
+type HomeAssistantJsonResult =
+  | { readonly ok: true; readonly body: unknown }
+  | { readonly ok: false; readonly kind: "refused"; readonly cause: unknown };
+
+export async function readHomeAssistantJson(
+  response: Response,
+): Promise<HomeAssistantJsonResult> {
+  try {
+    const decoded = readJsonText(new Uint8Array(await response.arrayBuffer()));
+    if (decoded.kind === "not-utf8") {
+      return { ok: false, kind: "refused", cause: decoded.cause };
+    }
+    return { ok: true, body: JSON.parse(decoded.text) };
+  } catch (error) {
+    return { ok: false, kind: "refused", cause: error };
+  }
+}
 
 const tokenTimeoutMilliseconds = 10_000;
 const tokenOutputLimitBytes = 4_096;
@@ -44,8 +72,8 @@ export async function fetchHomeAssistantToken(
     const token = result.stdout.trim();
     if (token.length === 0) return { ok: false };
     return { ok: true, token };
-  } catch {
-    return { ok: false };
+  } catch (error) {
+    return { ok: false, cause: error };
   }
 }
 
@@ -113,7 +141,7 @@ function combineRoomLights(
 export async function readRoomLights(
   setting: LightDialSetting,
   token: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchRequest = fetch,
 ): Promise<LightClientResult> {
   const states: HomeAssistantLightState[] = [];
   for (const entity of setting.roomLights) {
@@ -125,19 +153,15 @@ export async function readRoomLights(
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(homeAssistantTimeoutMilliseconds),
       });
-    } catch {
-      return { ok: false, kind: "unreachable" };
+    } catch (error) {
+      return { ok: false, kind: "unreachable", cause: error };
     }
     if (!response.ok) {
       return { ok: false, kind: "refused" };
     }
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      return { ok: false, kind: "refused" };
-    }
-    const parsed = parseHomeAssistantLightState(body);
+    const json = await readHomeAssistantJson(response);
+    if (!json.ok) return json;
+    const parsed = parseHomeAssistantLightState(json.body);
     if (parsed === undefined) {
       return { ok: false, kind: "refused" };
     }
@@ -148,14 +172,18 @@ export async function readRoomLights(
 
 type ServicePostResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+  | {
+      readonly ok: false;
+      readonly kind: "unreachable" | "refused";
+      readonly cause?: unknown;
+    };
 
 async function postLightService(
   setting: LightDialSetting,
   token: string,
   service: "turn_on" | "turn_off",
   payload: Readonly<Record<string, unknown>>,
-  fetchImpl: typeof fetch,
+  fetchImpl: FetchRequest,
 ): Promise<ServicePostResult> {
   const endpoint = `${setting.homeAssistantUrl}/api/services/light/${service}`;
   let response: Response;
@@ -169,8 +197,8 @@ async function postLightService(
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(homeAssistantTimeoutMilliseconds),
     });
-  } catch {
-    return { ok: false, kind: "unreachable" };
+  } catch (error) {
+    return { ok: false, kind: "unreachable", cause: error };
   }
   if (!response.ok) {
     return { ok: false, kind: "refused" };
@@ -182,7 +210,7 @@ export async function setRoomLightsBrightness(
   setting: LightDialSetting,
   token: string,
   target: BrightnessPercent,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchRequest = fetch,
 ): Promise<LightClientResult> {
   const posted = await postLightService(
     setting,
@@ -208,7 +236,7 @@ export async function setRoomLightsBrightness(
 export async function turnRoomLightsOff(
   setting: LightDialSetting,
   token: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchRequest = fetch,
 ): Promise<LightClientResult> {
   const posted = await postLightService(
     setting,
@@ -227,7 +255,7 @@ export async function turnRoomLightsOff(
 export async function turnRoomLightsOn(
   setting: LightDialSetting,
   token: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchRequest = fetch,
 ): Promise<LightClientResult> {
   const posted = await postLightService(
     setting,

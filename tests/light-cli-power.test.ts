@@ -83,7 +83,7 @@ loopbackTest(
       ]);
 
       const neither = await invokeLight(env, "light", "set", "--json");
-      expect(neither.exitCode).toBe(3);
+      expect(neither.exitCode, `${neither.stderr}${neither.stdout}`).toBe(3);
       expect(parseEnvelope(neither.stdout).causeCode).toBe(
         "DOMAIN_LIGHT_REFUSED",
       );
@@ -97,7 +97,7 @@ loopbackTest(
         "off",
         "--json",
       );
-      expect(both.exitCode).toBe(3);
+      expect(both.exitCode, `${both.stderr}${both.stdout}`).toBe(3);
       expect(parseEnvelope(both.stdout).causeCode).toBe("DOMAIN_LIGHT_REFUSED");
     } finally {
       ha.close();

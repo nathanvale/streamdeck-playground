@@ -1,50 +1,69 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   compareVersions,
   createMiseAdapter,
   isMiseVersion,
-  LOCK_PLATFORMS,
-  type LockCheckEntry,
   lockPlatformsWithUrl,
   type MiseAdapter,
   type MiseLockCheckResult,
+  type MisePathResult,
+  type MiseProbeOptions,
   type MiseVersion,
   type MiseVersionResult,
-  type ProcessEnvironment,
 } from "./mise-adapter.ts";
 import {
+  type BunSupportFloor,
+  type BunSupportRange,
+  type BunVersion,
+  isBunSupportFloor,
+  isBunVersion,
+  judgeBunSupportFloor,
+  judgeLockEntries,
+  parseBunSupportRange,
+  type ReadBunSupportFloorResult,
+  readBunSupportFloor,
+  readPackageJsonSupportFloor,
+  supportFloorVersion,
   TOOLCHAIN_DIAGNOSTICS,
   type ToolchainDiagnosticId,
   type ToolchainFinding,
   type ToolchainSeverity,
   toolchainFinding,
+  unreadableFileFinding,
 } from "./toolchain-diagnostics.ts";
+import { readOptionalFile } from "./toolchain-files.ts";
 import {
+  type BunVersionDriftOptions,
   checkBunfigs,
+  checkBunVersionDrift,
   checkWorkflowFiles,
   isRecord,
+  judgeMiseVersion,
   loadWorkflowFiles,
   type WorkflowFile,
 } from "./toolchain-workflows.ts";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 
 export {
+  type BunSupportFloor,
+  type BunSupportRange,
+  type BunVersion,
+  type BunVersionDriftOptions,
   checkWorkflowFiles,
+  isBunSupportFloor,
+  isBunVersion,
+  judgeBunSupportFloor,
+  parseBunSupportRange,
+  type ReadBunSupportFloorResult,
+  readBunSupportFloor,
+  readPackageJsonSupportFloor,
+  supportFloorVersion,
   TOOLCHAIN_DIAGNOSTICS,
   type ToolchainDiagnosticId,
   type ToolchainFinding,
   type ToolchainSeverity,
   type WorkflowFile,
 };
-
-export const EXACT_VERSION =
-  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-
-export type BunVersion = string & { readonly __brand: "BunVersion" };
-
-export function isBunVersion(value: string): value is BunVersion {
-  return EXACT_VERSION.test(value);
-}
 
 export type ToolchainFiles = {
   readonly miseToml: string | null;
@@ -72,13 +91,16 @@ export type ToolchainInput = {
   readonly miseVersion: MiseVersionResult | null;
   readonly lockCheck: MiseLockCheckResult | null;
   readonly workflows: readonly WorkflowFile[];
+  readonly supportFloor?: ReadBunSupportFloorResult | undefined;
+  readonly activeBunVersion?: string | undefined;
+  readonly activeBunPath?: string | undefined;
+  readonly miseBunPath?: string | undefined;
+  readonly miseBun?: MisePathResult | null | undefined;
   readonly untrustedSeverity?: ToolchainSeverity | undefined;
 };
 
 const TEMPLATE_PATTERN = /\{\{|\{%/;
 const TRUST_KEYS = ["env", "settings"] as const;
-const BUN_LOCKED_URL_QUIRK =
-  /^No lockfile URL found for bun@[^ ]+ on platform [^ ]+ \(--locked mode\)$/;
 
 function firstErrorLine(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
@@ -238,116 +260,6 @@ export function readToolchain(files: ToolchainFiles): ReadToolchainResult {
   return { ok: true, pin: layout.rawBun, minVersion: layout.minVersion };
 }
 
-function judgeLockEntries(
-  entries: readonly LockCheckEntry[],
-  pin: BunVersion,
-  platformsWithUrl: ReadonlySet<string>,
-): readonly ToolchainFinding[] {
-  const mismatch = entries.find(
-    (entry) =>
-      entry.platform === null ||
-      entry.problems.some((problem) =>
-        problem.includes("is not in the lockfile"),
-      ),
-  );
-  if (mismatch !== undefined)
-    return [
-      toolchainFinding(
-        "D8",
-        `mise.lock does not lock bun@${pin} (${mismatch.problems[0] ?? "version mismatch"}).`,
-      ),
-    ];
-  const findings: ToolchainFinding[] = [];
-  for (const platform of LOCK_PLATFORMS) {
-    const entry = entries.find(
-      (item) => item.tool === "bun" && item.platform === platform,
-    );
-    if (entry === undefined) {
-      findings.push(
-        toolchainFinding(
-          "D9",
-          `mise.lock is missing platform ${platform} for bun@${pin}.`,
-        ),
-      );
-      continue;
-    }
-    if (entry.version !== pin) {
-      findings.push(
-        toolchainFinding(
-          "D8",
-          `mise.lock locks bun@${entry.version} on ${platform}, and mise.toml pins ${pin}.`,
-        ),
-      );
-      continue;
-    }
-    if (entry.provenance === null || entry.provenance === "none") {
-      findings.push(
-        toolchainFinding(
-          "D9",
-          `mise.lock lacks a checksum for bun@${pin} on ${platform}.`,
-        ),
-      );
-      continue;
-    }
-    const hasPlatformUrl = platformsWithUrl.has(platform);
-    const realProblems = entry.problems.filter(
-      (problem) => !(hasPlatformUrl && BUN_LOCKED_URL_QUIRK.test(problem)),
-    );
-    if (realProblems.length > 0)
-      findings.push(
-        toolchainFinding(
-          "D9",
-          `mise.lock has a problem for bun@${pin} on ${platform}: ${realProblems[0]}.`,
-        ),
-      );
-  }
-  return findings;
-}
-
-function judgeMiseVersion(
-  version: MiseVersionResult,
-  minVersion: MiseVersion,
-): readonly ToolchainFinding[] | "ready" {
-  switch (version.kind) {
-    case "missing":
-      return [toolchainFinding("D1", "mise is not installed on PATH.")];
-    case "invalid-version":
-      return [
-        toolchainFinding(
-          "D24",
-          `mise --version output "${version.firstLine}" cannot be read as a version.`,
-        ),
-      ];
-    case "timed-out":
-      return [
-        toolchainFinding(
-          "D25",
-          `${version.command} timed out after ${String(version.limitMilliseconds)} ms.`,
-        ),
-      ];
-    case "exited":
-      return [
-        toolchainFinding(
-          "D24",
-          `mise --version exited ${String(version.exitCode)} (${version.stderrFirstLine}).`,
-        ),
-      ];
-    case "ok":
-      return compareVersions(version.version, minVersion) < 0
-        ? [
-            toolchainFinding(
-              "D2",
-              `found mise ${version.version}, required at least ${minVersion}; lock checks skipped.`,
-            ),
-          ]
-        : "ready";
-    default: {
-      const unhandled: never = version;
-      return unhandled;
-    }
-  }
-}
-
 function judgeLockCheck(
   lockCheck: MiseLockCheckResult,
   pin: BunVersion,
@@ -419,21 +331,35 @@ export function verifyToolchain(
       toolchainFinding(facts.config.problem.id, facts.config.problem.cause),
     ];
   const { pin, minVersion } = facts.config;
+  const floorFindings =
+    facts.supportFloor !== undefined && facts.activeBunVersion !== undefined
+      ? judgeBunSupportFloor({
+          floorResult: facts.supportFloor,
+          pin,
+          activeVersion: facts.activeBunVersion,
+          activePath: facts.activeBunPath,
+          miseBunPath: facts.miseBunPath,
+          miseBun: facts.miseBun,
+          untrustedSeverity: facts.untrustedSeverity,
+        })
+      : [];
   return [
+    ...floorFindings,
     ...checkWorkflowFiles(facts.workflows, minVersion),
     ...judgeMiseAndLock(facts, pin, minVersion),
   ];
 }
 
-function readOptionalFile(path: string): string | null {
-  return existsSync(path) ? readFileSync(path, "utf8") : null;
-}
-
 export type CheckToolchainOptions = {
   readonly root: string;
-  readonly env?: ProcessEnvironment | undefined;
+  readonly env?: MiseProbeOptions["env"] | undefined;
   readonly mise?: MiseAdapter | undefined;
   readonly includeWorkflows?: boolean | undefined;
+  readonly includeSupportFloor?: boolean | undefined;
+  readonly includeVersionDrift?: boolean | undefined;
+  readonly allowedFixtures?: readonly string[] | undefined;
+  readonly activeBunVersion?: string | undefined;
+  readonly activeBunPath?: string | undefined;
   readonly untrustedSeverity?: ToolchainSeverity | undefined;
   readonly timeoutMilliseconds?: number | undefined;
 };
@@ -441,18 +367,80 @@ export type CheckToolchainOptions = {
 export async function checkToolchain(
   options: CheckToolchainOptions,
 ): Promise<readonly ToolchainFinding[]> {
-  return [...(await checkMise(options)), ...(await checkBunfigs(options.root))];
+  const driftFindings =
+    options.includeVersionDrift === false
+      ? []
+      : await checkBunVersionDrift({
+          root: options.root,
+          allowedFixtures: options.allowedFixtures,
+        });
+  return [
+    ...(await checkMise(options)),
+    ...(await checkBunfigs(options.root)),
+    ...driftFindings,
+  ];
+}
+
+function isToolchainFinding(
+  value: ReadToolchainResult | ToolchainFinding,
+): value is ToolchainFinding {
+  return Object.hasOwn(value, "id");
+}
+
+function probeSupportFloor(
+  options: CheckToolchainOptions,
+  miseReady: boolean,
+  mise: MiseAdapter,
+  probeOptions: MiseProbeOptions,
+) {
+  if (options.includeSupportFloor === false) return {};
+  const miseBun = miseReady ? mise.whichBun(probeOptions) : null;
+  return {
+    supportFloor: readPackageJsonSupportFloor(
+      readOptionalFile(join(options.root, "package.json")),
+    ),
+    activeBunVersion: options.activeBunVersion ?? Bun.version,
+    activeBunPath: options.activeBunPath ?? process.execPath,
+    miseBun,
+    miseBunPath: miseBun?.kind === "ok" ? miseBun.path : undefined,
+  };
+}
+
+function readMiseConfigFromRoot(
+  root: string,
+): ReadToolchainResult | ToolchainFinding {
+  const miseTomlRead = readOptionalFile(join(root, "mise.toml"));
+  if (miseTomlRead.kind === "unreadable")
+    return unreadableFileFinding("D23", "mise.toml", miseTomlRead.reason);
+  const localRead = readOptionalFile(join(root, ".config/mise.toml"));
+  if (localRead.kind === "unreadable")
+    return unreadableFileFinding("D23", ".config/mise.toml", localRead.reason);
+  return readToolchain({
+    miseToml: miseTomlRead.kind === "ok" ? miseTomlRead.content : null,
+    localMiseToml: localRead.kind === "ok" ? localRead.content : null,
+  });
+}
+
+function isMiseReady(version: MiseVersionResult, minVersion: string): boolean {
+  return (
+    version.kind === "ok" && compareVersions(version.version, minVersion) >= 0
+  );
+}
+
+function probeLockIfReady(
+  hasLock: boolean,
+  miseReady: boolean,
+  mise: MiseAdapter,
+  probeOptions: MiseProbeOptions,
+): MiseLockCheckResult | null {
+  return hasLock && miseReady ? mise.checkLock(probeOptions) : null;
 }
 
 async function checkMise(
   options: CheckToolchainOptions,
 ): Promise<readonly ToolchainFinding[]> {
-  const env = options.env ?? process.env;
-  const mise = options.mise ?? createMiseAdapter();
-  const config = readToolchain({
-    miseToml: readOptionalFile(join(options.root, "mise.toml")),
-    localMiseToml: readOptionalFile(join(options.root, ".config/mise.toml")),
-  });
+  const config = readMiseConfigFromRoot(options.root);
+  if (isToolchainFinding(config)) return [config];
   if (!config.ok)
     return verifyToolchain({
       config,
@@ -462,30 +450,31 @@ async function checkMise(
       workflows: [],
       untrustedSeverity: options.untrustedSeverity,
     });
+  const mise = options.mise ?? createMiseAdapter();
   const probeOptions = {
     cwd: options.root,
-    env,
+    env: options.env ?? process.env,
     timeoutMilliseconds: options.timeoutMilliseconds,
   };
   const miseVersion = mise.version(probeOptions);
-  const lockfileContent = readOptionalFile(join(options.root, "mise.lock"));
-  const lockfileExists = lockfileContent !== null;
-  const canCheckLock =
-    lockfileExists &&
-    miseVersion.kind === "ok" &&
-    compareVersions(miseVersion.version, config.minVersion) >= 0;
-  const lockCheck = canCheckLock ? mise.checkLock(probeOptions) : null;
+  const miseReady = isMiseReady(miseVersion, config.minVersion);
+  const lockRead = readOptionalFile(join(options.root, "mise.lock"));
+  if (lockRead.kind === "unreadable")
+    return [unreadableFileFinding("D7", "mise.lock", lockRead.reason)];
+  const lockfileContent = lockRead.kind === "ok" ? lockRead.content : null;
+  const hasLock = lockfileContent !== null;
   const workflows =
     options.includeWorkflows === false
       ? []
       : await loadWorkflowFiles(options.root);
   return verifyToolchain({
     config,
-    lockfileExists,
+    lockfileExists: hasLock,
     lockfileContent,
     miseVersion,
-    lockCheck,
+    lockCheck: probeLockIfReady(hasLock, miseReady, mise, probeOptions),
     workflows,
+    ...probeSupportFloor(options, miseReady, mise, probeOptions),
     untrustedSeverity: options.untrustedSeverity,
   });
 }
@@ -496,4 +485,13 @@ async function main(root: string): Promise<number> {
   return findings.some((finding) => finding.severity === "FAIL") ? 1 : 0;
 }
 
-if (import.meta.main) process.exitCode = await main(process.cwd());
+if (import.meta.main)
+  await runEntry(
+    {
+      check: "check:toolchain",
+      repair:
+        "run mise install and then bun install from the repository root, then run bun run check:toolchain again.",
+      docs: refusalDocsUrl({ page: "check-toolchain" }),
+    },
+    () => main(process.cwd()),
+  );

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { strictUtf8Decoder as utf8Strict } from "./strict-text.ts";
 import {
   fileSizeLimit,
   fileSizeRecordedHitsFile,
@@ -7,11 +8,14 @@ import {
 } from "./check-file-size.ts";
 import {
   declarationMatchesWord,
+  exportedAtBase,
   indexDeclarationsByKey,
   publicDeclarationsAtCommit,
 } from "./public-declarations.ts";
 import {
+  contentPathList,
   publicSurfaceFile,
+  readEarlierSurface,
   readPublicSurface,
   recordedListSelection,
   repositoryNamePaths,
@@ -24,6 +28,7 @@ import {
   textAt,
 } from "./glossary.ts";
 import { plainWordsFile } from "./plain-words.ts";
+import { proseVocabularyList } from "./prose-gate.ts";
 type RecordedEntry = {
   readonly identity: string;
   readonly label: string;
@@ -32,6 +37,7 @@ type RecordedEntry = {
   readonly path?: string;
   readonly word?: string;
   readonly declaration?: string;
+  readonly export?: string;
   readonly lifetime?: "standing" | "temporary";
 };
 type BaseAdmitter = (
@@ -84,10 +90,13 @@ function arrayEntries(
   label: (own: ReadonlyMap<string, unknown>) => string,
 ): RecordedList["entries"] {
   const shape = `{ "${list}": [{ ${[...identity, ...fields].join(", ")}, approved? }] }`;
-  const textField = (own: ReadonlyMap<string, unknown>, key: string) => {
-    const value = own.get(key);
-    return typeof value === "string" && value !== "" ? { [key]: value } : {};
-  };
+  const textFields = (own: ReadonlyMap<string, unknown>) =>
+    Object.fromEntries(
+      ["path", "word", "declaration", "export"].flatMap((key) => {
+        const value = own.get(key);
+        return typeof value === "string" && value !== "" ? [[key, value]] : [];
+      }),
+    );
   return (file, text) => {
     const entries = shaped(JSON.parse(text), file, shape, ["about", list]).get(
       list,
@@ -104,13 +113,16 @@ function arrayEntries(
         label: label(own),
         size: 1,
         approved: approvalOf(own, file, shape),
-        ...textField(own, "path"),
-        ...textField(own, "word"),
-        ...textField(own, "declaration"),
+        ...textFields(own),
       };
     });
   };
 }
+const exportHits = (kind: string) =>
+  arrayEntries("hits", ["path", "export"], ["reason"], (own) => {
+    const name = own.get("export");
+    return `a recorded ${kind} for ${String(own.get("path"))}${typeof name === "string" ? ` export ${name}` : ""}`;
+  });
 function countEntries(
   file: string,
   table: unknown,
@@ -170,17 +182,8 @@ function healthEntries(file: string, text: string): RecordedEntry[] {
     }));
   });
   return [
-    ...countEntries(
-      file,
-      own.get("identity_finding_counts"),
-      "identity_finding_counts",
-      healthLabel,
-    ),
-    ...countEntries(
-      file,
-      own.get("finding_counts"),
-      "finding_counts",
-      healthLabel,
+    ...["identity_finding_counts", "finding_counts"].flatMap((field) =>
+      countEntries(file, own.get(field), field, healthLabel),
     ),
     ...keys,
   ];
@@ -189,7 +192,6 @@ function healthLabel(key: string, kind: string): string {
   const [path = "", name] = key.split("\0");
   return `a recorded ${kind} hit for ${path}${name === undefined ? "" : ` ${name}`}`;
 }
-const utf8Strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 function readCommittedFileIfPresent(
   root: string,
   base: string,
@@ -220,7 +222,7 @@ function isSelectedAtBase(
 ): boolean {
   const surface = baseSurfaceText(root, base);
   if (surface === undefined) return false;
-  const atBase = readPublicSurface(surface).recordedLists;
+  const atBase = readEarlierSurface(surface).recordedLists;
   return (
     atBase === undefined ||
     atBase.includes(file) ||
@@ -234,7 +236,7 @@ function baseDeclarationAdmitter(root: string, base: string): BaseAdmitter {
     : baseSurfaceText(root, base);
   if (surfaceText === undefined) return () => false;
   const byDeclaration = indexDeclarationsByKey(
-    publicDeclarationsAtCommit(root, base, readPublicSurface(surfaceText)),
+    publicDeclarationsAtCommit(root, base, readEarlierSurface(surfaceText)),
   );
   return (entry, before) => {
     if (
@@ -262,6 +264,7 @@ function baseDeclarationAdmitter(root: string, base: string): BaseAdmitter {
 }
 
 const recordedLists: readonly RecordedList[] = [
+  contentPathList,
   {
     file: recordedHitsFile,
     movedFrom: "tests/template/names-check/recorded-hits.json",
@@ -277,6 +280,7 @@ const recordedLists: readonly RecordedList[] = [
     ),
     admittedAtBase: baseDeclarationAdmitter,
   },
+  proseVocabularyList,
   {
     file: recordedUnusedTermsFile,
     movedFrom: "tests/template/names-check/recorded-unused-terms.json",
@@ -305,13 +309,7 @@ const recordedLists: readonly RecordedList[] = [
     file: "tests/template/standards/coverage-gaps-recorded-hits.json",
     gate: "the coverage gaps test",
     repair: "add a test that imports it",
-    entries: arrayEntries(
-      "hits",
-      ["path", "export"],
-      ["reason"],
-      (own) =>
-        `a recorded coverage gap for ${String(own.get("path"))}${own.get("export") === undefined ? "" : ` export ${String(own.get("export"))}`}`,
-    ),
+    entries: exportHits("coverage gap"),
   },
   {
     file: fileSizeRecordedHitsFile,
@@ -390,6 +388,13 @@ const recordedLists: readonly RecordedList[] = [
     entries: healthEntries,
   },
   {
+    file: "recorded-hits/fallow-test-only-exports.json",
+    gate: "Fallow's production pass",
+    repair: "use it in production code, move it into its test, or delete it",
+    entries: exportHits("test-only export"),
+    admittedAtBase: exportedAtBase,
+  },
+  {
     file: "recorded-hits/flaky-tests.json",
     gate: "the flaky-test hunt",
     repair:
@@ -457,12 +462,8 @@ function baseText(
       ? undefined
       : readCommittedFileIfPresent(root, base, movedFrom));
   if (atBase !== undefined || movable !== true) return atBase;
-  return textAt(
-    root,
-    base,
-    file,
-    repositoryNamePaths(root, false, [file]).length === 0,
-  );
+  const unnamed = repositoryNamePaths(root, false, [file], base).length === 0;
+  return textAt(root, base, file, unnamed);
 }
 
 export function recordedAdditionProblems(

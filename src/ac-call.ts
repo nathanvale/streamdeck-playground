@@ -1,4 +1,5 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
+import { readJsonText } from "./command-defaults.ts";
 import { fetchAcHomeAssistantToken } from "./ac-client.ts";
 import { acConfigPath, parseAcDialConfig } from "./ac-config.ts";
 import type { AcDialConfig } from "./ac-config.ts";
@@ -44,7 +45,15 @@ export async function loadAcConfig(
       message: "No light-dial.json setting file exists.",
     };
   }
-  const parsed = parseAcDialConfig(await file.text());
+  const decoded = readJsonText(await file.bytes());
+  if (decoded.kind === "not-utf8") {
+    return {
+      ok: false,
+      causeCode: "DOMAIN_AC_SETTING_INVALID",
+      message: "The AC dial setting file is not valid UTF-8 text.",
+    };
+  }
+  const parsed = parseAcDialConfig(decoded.text);
   if (!parsed.ok) {
     switch (parsed.kind) {
       case "token":

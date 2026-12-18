@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { decodeStrict } from "./strict-text.ts";
 import { stopProcess } from "./test-run.ts";
 
 const root = resolve(import.meta.dir, "..");
@@ -32,16 +33,31 @@ function fieldOf(value: unknown, name: string): unknown {
     : undefined;
 }
 
+function decodeBytes(
+  data: Buffer | ArrayBuffer | Uint8Array,
+  label: string,
+): string {
+  const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+  const decoded = decodeStrict(bytes);
+  if (decoded.kind !== "ok")
+    throw new Error(
+      `${label} is not valid UTF-8 text: ${decoded.cause.message}`,
+    );
+  return decoded.text;
+}
+
 function messageOf(data: string | Buffer | ArrayBuffer | Uint8Array): Message {
   const parsed: unknown = JSON.parse(
-    typeof data === "string" ? data : new TextDecoder().decode(data),
+    typeof data === "string" ? data : decodeBytes(data, "WebSocket message"),
   );
   return typeof parsed === "object" && parsed !== null ? { ...parsed } : {};
 }
 
 function nodeMajor(node: string): number {
-  const run = spawnSync(node, ["--version"], { encoding: "utf8" });
-  const major = /^v(\d+)\./.exec(run.stdout.trim())?.[1];
+  const run = spawnSync(node, ["--version"]);
+  const stdout =
+    run.stdout === null ? "" : decodeBytes(run.stdout, `${node} --version`);
+  const major = /^v(\d+)\./.exec(stdout.trim())?.[1];
   if (major === undefined)
     throw new Error(`Could not read the Node version from ${node}.`);
   return Number(major);
@@ -74,10 +90,14 @@ function waitFor(
 
 const build = spawnSync("bun", [join(root, "scripts", "build-plugin.ts")], {
   cwd: root,
-  encoding: "utf8",
 });
-if (build.status !== 0)
-  throw new Error(`The plugin build failed:\n${build.stderr}`);
+if (build.status !== 0) {
+  const stderr =
+    build.stderr === null
+      ? ""
+      : decodeBytes(build.stderr, "build-plugin stderr");
+  throw new Error(`The plugin build failed:\n${stderr}`);
+}
 
 const node = process.env.SMOKE_NODE ?? "node";
 const major = nodeMajor(node);
@@ -119,18 +139,19 @@ async function stopPluginGroup(): Promise<void> {
   stopProcess(pid, true, "SIGKILL");
 }
 
-const stopSignals = [
-  ["SIGHUP", 1],
-  ["SIGINT", 2],
-  ["SIGTERM", 15],
-] as const;
-for (const [signal, number] of stopSignals)
-  process.on(signal, () => {
-    void stopPluginGroup().then(() => {
-      removeScratch();
-      process.exit(128 + number);
-    });
-  });
+const stopSignals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+for (const signal of stopSignals) {
+  const onSignal = (): void => {
+    process.off(signal, onSignal);
+    void stopPluginGroup()
+      .then(() => server?.stop(true))
+      .then(() => {
+        removeScratch();
+        process.kill(process.pid, signal);
+      });
+  };
+  process.on(signal, onSignal);
+}
 process.on("exit", removeScratch);
 
 function subscribeFolder(retry: () => void): () => void {
@@ -280,7 +301,7 @@ try {
     "the open command for the first person's note",
     () =>
       existsSync(openedFile) &&
-      readFileSync(openedFile, "utf8").includes(firstLink),
+      decodeBytes(readFileSync(openedFile), openedFile).includes(firstLink),
     subscribeFolder,
   );
   process.stdout.write(

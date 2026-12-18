@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
 import { stopProcess } from "./test-run.ts";
 
 export type StepCommand = {
@@ -67,15 +68,14 @@ async function spawnStep(
   }
 }
 
-function applyExit(result: StepExit): void {
+function exitCodeOf(result: StepExit): number {
   switch (result.kind) {
     case "exited": {
-      process.exitCode = result.code;
-      return;
+      return result.code;
     }
     case "signalled": {
       process.kill(process.pid, result.signal);
-      return;
+      return 1;
     }
     default: {
       const unhandled: never = result;
@@ -85,9 +85,19 @@ function applyExit(result: StepExit): void {
 }
 
 if (import.meta.main) {
-  const root = resolve(import.meta.dir, "..");
-  const result = await runTestSmoke(process.argv.slice(2), (command) =>
-    spawnStep(command, root, process.env),
+  await runEntry(
+    {
+      check: "test",
+      repair:
+        "run bun run test again from the repository root; if the same error returns, run bun run check:toolchain and apply the repair it names.",
+      docs: refusalDocsUrl({ page: "test-run" }),
+    },
+    async () => {
+      const root = resolve(import.meta.dir, "..");
+      const result = await runTestSmoke(process.argv.slice(2), (command) =>
+        spawnStep(command, root, process.env),
+      );
+      return exitCodeOf(result);
+    },
   );
-  applyExit(result);
 }

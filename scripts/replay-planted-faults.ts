@@ -11,6 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { refusalDocsUrl, runEntry } from "./refusal-entry.ts";
+import { decodeStrict } from "./strict-text.ts";
 
 export type FaultEdit = {
   readonly file: string;
@@ -145,6 +147,19 @@ function tempOf(copy: string): string {
   return `${copy}-temp`;
 }
 
+function decodeBytes(bytes: Uint8Array, label: string): string {
+  const decoded = decodeStrict(bytes);
+  if (decoded.kind !== "ok")
+    throw new Error(
+      `${label} is not valid UTF-8 text: ${decoded.cause.message}`,
+    );
+  return decoded.text;
+}
+
+function readUtf8(path: string): string {
+  return decodeBytes(readFileSync(path), path);
+}
+
 function runIn(copy: string, argv: ReadonlyArray<string>): Run {
   const temp = tempOf(copy);
   mkdirSync(temp, { recursive: true });
@@ -153,7 +168,7 @@ function runIn(copy: string, argv: ReadonlyArray<string>): Run {
     env: { ...process.env, TMPDIR: temp },
   });
   return {
-    output: `${run.stdout.toString()}\n${run.stderr.toString()}`,
+    output: `${decodeBytes(run.stdout, `${argv.join(" ")} stdout`)}\n${decodeBytes(run.stderr, `${argv.join(" ")} stderr`)}`,
     exitCode: run.exitCode,
   };
 }
@@ -164,7 +179,7 @@ function runTests(copy: string, tests: ReadonlyArray<string>): string {
 
 function plantEdit(copy: string, edit: FaultEdit): () => void {
   const path = join(copy, edit.file);
-  const original = readFileSync(path, "utf8");
+  const original = readUtf8(path);
   if (original.split(edit.find).length !== 2)
     throw new Error(
       `${edit.file}: a fault's find text must occur exactly once.`,
@@ -257,28 +272,38 @@ export function replayAll(
 
 function loadFaultFiles(root: string): ReadonlyArray<PlantedFault> {
   const mainFile = join(root, "tests", "planted-faults.json");
-  const faults = [...readFaults(readFileSync(mainFile, "utf8"))];
+  const faults = [...readFaults(readUtf8(mainFile))];
   const extraDir = join(root, "tests", "planted-faults");
   if (existsSync(extraDir)) {
     const names = readdirSync(extraDir)
       .filter((name) => name.endsWith(".json"))
       .sort();
     for (const name of names)
-      faults.push(...readFaults(readFileSync(join(extraDir, name), "utf8")));
+      faults.push(...readFaults(readUtf8(join(extraDir, name))));
   }
   return faults;
 }
 
 if (import.meta.main) {
-  const root = resolve(import.meta.dir, "..");
-  const only = process.argv[2];
-  const faults = loadFaultFiles(root).filter(
-    (fault) => only === undefined || fault.id === only,
+  await runEntry(
+    {
+      check: "fault-replay",
+      repair:
+        "fix the fault definition or failing baseline test named above, then run bun run fault-replay again from the repository root.",
+      docs: refusalDocsUrl({ page: "test-run" }),
+    },
+    () => {
+      const root = resolve(import.meta.dir, "..");
+      const only = process.argv[2];
+      const faults = loadFaultFiles(root).filter(
+        (fault) => only === undefined || fault.id === only,
+      );
+      const verdicts = replayAll(root, faults);
+      for (const verdict of verdicts)
+        process.stdout.write(
+          `${verdict.ok ? "red as expected" : "NOT RED"}  ${verdict.id}  ${verdict.ok ? verdict.red.join(" | ") : `missing: ${verdict.missing.join(" | ")}`}  [${verdict.detail}]\n`,
+        );
+      return verdicts.every((verdict) => verdict.ok) ? 0 : 1;
+    },
   );
-  const verdicts = replayAll(root, faults);
-  for (const verdict of verdicts)
-    process.stdout.write(
-      `${verdict.ok ? "red as expected" : "NOT RED"}  ${verdict.id}  ${verdict.ok ? verdict.red.join(" | ") : `missing: ${verdict.missing.join(" | ")}`}  [${verdict.detail}]\n`,
-    );
-  process.exit(verdicts.every((verdict) => verdict.ok) ? 0 : 1);
 }

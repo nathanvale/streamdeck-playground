@@ -5,16 +5,32 @@
     "config/anti-slop-bindings.mjs",
     "config/anti-slop-rules.mjs",
     "config/anti-slop-type-rules.mjs",
+    "config/comment-markers.mjs",
+    "config/entry-rules.mjs",
+    "config/expect-rules.mjs",
+    "config/git-environment-rules.mjs",
+    "config/kernel-test-rules.mjs",
     "config/payload-rules.mjs",
     "config/platform-rules.mjs",
+    "config/process-runner-only.mjs",
     "config/rule-docs.mjs",
     "config/template-rules.mjs",
+    "config/test-api-rules.mjs",
+    "config/test-rules.mjs",
+    "config/value-origin.mjs",
+    "scripts/rewrites/expect-messages.ts",
+    "scripts/root-file.ts",
+    "scripts/branch-changes.ts",
+    "scripts/strict-text.ts",
     "scripts/check-recorded-health-sizes.ts",
     "scripts/recorded-health-growth.ts",
     "scripts/recorded-hit-keys.ts",
     "scripts/recorded-hits-git.ts",
     "scripts/recorded-hits-json.ts",
     "scripts/fallow-health-at-base-settings.ts",
+    "scripts/toolchain-catalog.ts",
+    "scripts/toolchain-files.ts",
+    "scripts/prose-gate.ts",
     "scripts/check-names.ts",
     "scripts/check-toolchain.ts",
     "scripts/mise-adapter.ts",
@@ -40,6 +56,7 @@
     "scripts/git-environment.ts",
     "scripts/process-runner.ts",
     "scripts/repo-settings.ts",
+    "scripts/repository-settings/fixture-file-seam.ts",
     "scripts/repository-settings/github-fixture-seam.ts",
     "scripts/repository-settings/github-seam.ts",
     "scripts/repository-settings/ruleset-read.ts",
@@ -63,7 +80,9 @@
   ],
   "entry": [
     "tests/cli.test.ts",
+    "tests/support/bounded-wait.ts",
     "tests/support/loopback-connect-probe.ts",
+    "tests/support/test-run-report.ts",
     "tests/types/contract.types.ts",
     "plugin/plugin.ts",
     "scripts/build-plugin.ts"
@@ -186,8 +205,16 @@
         "patterns": ["plugin/recipes/**"]
       },
       {
+        "name": "test-run-report",
+        "patterns": ["tests/support/test-run-report.ts"]
+      },
+      {
         "name": "tests",
         "patterns": ["tests/**"]
+      },
+      {
+        "name": "strict-text",
+        "patterns": ["scripts/strict-text.ts"]
       },
       {
         "name": "scripts",
@@ -222,23 +249,23 @@
     "rules": [
       {
         "from": "entry",
-        "allow": ["entry", "rules", "shared", "subject", "flat"]
+        "allow": ["entry", "rules", "shared", "subject", "flat", "strict-text"]
       },
       {
         "from": "flat",
-        "allow": ["flat", "rules"]
+        "allow": ["flat", "rules", "strict-text"]
       },
       {
         "from": "rules",
-        "allow": ["rules"]
+        "allow": ["rules", "strict-text"]
       },
       {
         "from": "shared",
-        "allow": ["rules"]
+        "allow": ["rules", "strict-text"]
       },
       {
         "from": "subject",
-        "allow": ["rules", "shared"]
+        "allow": ["rules", "shared", "strict-text"]
       },
       {
         "from": "plugin",
@@ -262,7 +289,9 @@
           "subject",
           "flat",
           "deck-kit-public",
-          "testing"
+          "testing",
+          "test-run-report",
+          "strict-text"
         ],
         "allowTypeOnly": ["contract"]
       },
@@ -277,7 +306,9 @@
           "shared",
           "subject",
           "flat",
-          "deck-kit-public"
+          "deck-kit-public",
+          "test-run-report",
+          "strict-text"
         ]
       },
       {
@@ -303,6 +334,14 @@
       {
         "from": "deck-kit-public",
         "allow": ["contract", "core", "pieces", "stream-deck"]
+      },
+      {
+        "from": "test-run-report",
+        "allow": []
+      },
+      {
+        "from": "strict-text",
+        "allow": []
       }
     ],
     "coverage": {

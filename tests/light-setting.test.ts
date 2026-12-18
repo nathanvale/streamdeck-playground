@@ -98,7 +98,7 @@ test.each([
         "read",
         "--json",
       );
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
       expect(parseEnvelope(ran.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "DOMAIN_LIGHT_SETTING_INVALID",
@@ -216,7 +216,7 @@ test.each([
         "read",
         "--json",
       );
-      expect(readRes.exitCode).toBe(3);
+      expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(3);
       const readEnvelope = parseEnvelope(readRes.stdout);
       expect(readEnvelope).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
@@ -235,7 +235,7 @@ test.each([
         "50",
         "--json",
       );
-      expect(setRes.exitCode).toBe(3);
+      expect(setRes.exitCode, `${setRes.stderr}${setRes.stdout}`).toBe(3);
       const setEnvelope = parseEnvelope(setRes.stdout);
       expect(setEnvelope).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",

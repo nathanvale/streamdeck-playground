@@ -8,6 +8,7 @@ import { buildAcSet } from "./ac-set.ts";
 import {
   noEffects,
   noInput,
+  readJsonText,
   refusedRow,
   stationWords,
   succeeded,
@@ -139,7 +140,26 @@ const people = command({
         },
       );
     }
-    const reading = readRoster(await file.text());
+    const decoded = readJsonText(await file.bytes());
+    if (decoded.kind === "not-utf8") {
+      context.diagnostics.record(
+        "people.roster",
+        { found: true, wellFormed: false },
+        "warning",
+      );
+      return context.result(
+        {
+          commandIdentity: "streamdeck-playground.people",
+          causeCode: "DOMAIN_PEOPLE_ROSTER_MALFORMED",
+        },
+        {
+          message: "The roster file is not valid UTF-8 text.",
+          data: null,
+          effects: noEffects,
+        },
+      );
+    }
+    const reading = readRoster(decoded.text);
     if (reading.kind === "malformed") {
       context.diagnostics.record(
         "people.roster",
@@ -221,11 +241,3 @@ export function streamdeckCli(
     },
   };
 }
-
-export const commands = buildCommands(
-  {},
-  () => {
-    throw new Error("contract-not-initialized");
-  },
-  lightSetState({}),
-);

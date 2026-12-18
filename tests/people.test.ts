@@ -92,7 +92,7 @@ test("people orders the soonest Next time first, then people with no Next time b
   );
   try {
     const ran = invoke("people", "--json", "--roster-file", roster.path);
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(peopleOf(ran.stdout)).toEqual({
       people: [
         {
@@ -146,7 +146,7 @@ test("people refuses a roster file that is missing, naming the repair", () => {
     "--roster-file",
     "/nowhere/roster.json",
   );
-  expect(ran.exitCode).toBe(3);
+  expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
   expect(ran.stderr).toBe("");
   expect(JSON.parse(ran.stdout)).toMatchObject({
     result: {
@@ -166,7 +166,7 @@ test("people refuses a malformed entry and names which one", () => {
   );
   try {
     const ran = invoke("people", "--roster-file", roster.path);
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stdout).toMatch(/^Diagnostics: \S+\.jsonl\n$/);
     expect(ran.stderr).toContain("DOMAIN_PEOPLE_ROSTER_MALFORMED");
     expect(ran.stderr).toContain("entry 2");
@@ -179,7 +179,7 @@ test("people refuses a roster that is not JSON", () => {
   const roster = rosterFile("not json");
   try {
     const ran = invoke("people", "--roster-file", roster.path);
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stderr).toContain("DOMAIN_PEOPLE_ROSTER_MALFORMED");
   } finally {
     roster.remove();
@@ -195,7 +195,7 @@ test.each([
     const roster = rosterFile(JSON.stringify({ people: [person] }));
     try {
       const ran = invoke("people", "--json", "--roster-file", roster.path);
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
       expect(JSON.parse(ran.stdout)).toMatchObject({
         result: { causeCode: "DOMAIN_PEOPLE_ROSTER_MALFORMED" },
       });
@@ -212,10 +212,73 @@ test("people refuses duplicate first names because Current person memory needs a
     }),
   );
   try {
-    expect(
-      invoke("people", "--json", "--roster-file", roster.path).exitCode,
-    ).toBe(3);
+    const ran = invoke("people", "--json", "--roster-file", roster.path);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
   } finally {
     roster.remove();
+  }
+});
+
+test("people refuses a roster file containing invalid UTF-8 bytes", () => {
+  const folder = testFolder("people-utf8-");
+  const path = join(folder, "roster.json");
+  const encoder = new TextEncoder();
+  const prefix = encoder.encode('{"people":[{"firstName":"Ada","plan":"Walk');
+  const suffix = encoder.encode(
+    '","nextTime":null,"noteLink":"obsidian://open?vault=example-vault&file=People%2FAda"}]}',
+  );
+  writeFileSync(path, new Uint8Array([...prefix, 0xff, ...suffix]));
+  try {
+    const ran = invoke("people", "--json", "--roster-file", path);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
+    expect(JSON.parse(ran.stdout)).toMatchObject({
+      result: {
+        commandIdentity: "streamdeck-playground.people",
+        causeCode: "DOMAIN_PEOPLE_ROSTER_MALFORMED",
+        outcome: "refused",
+        data: null,
+      },
+    });
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("people accepts a roster file starting with one UTF-8 byte-order mark", () => {
+  const json = JSON.stringify({
+    people: [
+      entry("Bea", "2026-12-08T09:00:00+11:00", "Coffee"),
+      entry("Ada", null, "Call"),
+    ],
+  });
+  const plain = rosterFile(json);
+  const bomFolder = testFolder("people-bom-");
+  const bomPath = join(bomFolder, "roster.json");
+  const encoded = new TextEncoder().encode(json);
+  writeFileSync(bomPath, new Uint8Array([0xef, 0xbb, 0xbf, ...encoded]));
+  try {
+    const plainRan = invoke("people", "--json", "--roster-file", plain.path);
+    const bomRan = invoke("people", "--json", "--roster-file", bomPath);
+    expect(plainRan.exitCode, `${plainRan.stderr}${plainRan.stdout}`).toBe(0);
+    expect(bomRan.exitCode, `${bomRan.stderr}${bomRan.stdout}`).toBe(0);
+    expect(peopleOf(bomRan.stdout)).toEqual(peopleOf(plainRan.stdout));
+    expect(peopleOf(bomRan.stdout)).toEqual({
+      people: [
+        {
+          firstName: "Bea",
+          plan: "Coffee",
+          when: "Tue 8 Dec, 09:00",
+          noteLink: "obsidian://open?vault=example-vault&file=People%2FBea",
+        },
+        {
+          firstName: "Ada",
+          plan: "Call",
+          noteLink: "obsidian://open?vault=example-vault&file=People%2FAda",
+        },
+      ],
+    });
+  } finally {
+    plain.remove();
+    rmSync(bomFolder, { recursive: true });
   }
 });

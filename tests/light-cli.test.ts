@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   closedPortUrl,
@@ -79,7 +79,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(readOff.exitCode).toBe(0);
+      expect(readOff.exitCode, `${readOff.stderr}${readOff.stdout}`).toBe(0);
       expect(parseEnvelope(readOff.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "SUCCESS_UNCHANGED",
@@ -100,23 +100,20 @@ loopbackTest(
       "light.example_lamp": { state: "on", brightness: 128 },
     });
     try {
-      writeLightSetting(folder, {
-        homeAssistantUrl: ha.url,
-        tokenReference: "op://example-vault/example-item/credential",
-        tokenWrapper: makeFakeWrapper(
-          folder,
-          'printf "fake-token-guidance\\n"',
+      writeLightSetting(
+        folder,
+        studySetting(
+          ha.url,
+          makeFakeWrapper(folder, 'printf "fake-token-guidance\\n"'),
         ),
-        roomName: "Study",
-        roomLights: ["light.example_lamp"],
-      });
+      );
       const read = await invokeLight(
         { XDG_CONFIG_HOME: folder },
         "light",
         "read",
         "--json",
       );
-      expect(read.exitCode).toBe(0);
+      expect(read.exitCode, `${read.stderr}${read.stdout}`).toBe(0);
       const parsed: unknown = JSON.parse(read.stdout);
       const result: unknown =
         typeof parsed === "object" && parsed !== null
@@ -180,7 +177,7 @@ loopbackTest(
         "35",
         "--json",
       );
-      expect(down.exitCode).toBe(0);
+      expect(down.exitCode, `${down.stderr}${down.stdout}`).toBe(0);
       expect(parseEnvelope(down.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "SUCCESS_COMPLETED",
@@ -212,7 +209,7 @@ test("light read and light set refuse when the local setting is missing, naming 
       "read",
       "--json",
     );
-    expect(readRes.exitCode).toBe(3);
+    expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(3);
     expect(parseEnvelope(readRes.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.light-read",
       causeCode: "DOMAIN_LIGHT_SETTING_MISSING",
@@ -231,7 +228,7 @@ test("light read and light set refuse when the local setting is missing, naming 
       "50",
       "--json",
     );
-    expect(setRes.exitCode).toBe(3);
+    expect(setRes.exitCode, `${setRes.stderr}${setRes.stdout}`).toBe(3);
     expect(parseEnvelope(setRes.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.light-set",
       causeCode: "DOMAIN_LIGHT_SETTING_MISSING",
@@ -260,7 +257,7 @@ test("light read refuses when the token wrapper fails or prints nothing, naming 
       "read",
       "--json",
     );
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     const result = parseEnvelope(ran.stdout);
     expect(result).toMatchObject({
       commandIdentity: "streamdeck-playground.light-read",
@@ -297,7 +294,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(readRes.exitCode).toBe(3);
+      expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(3);
       expect(parseEnvelope(readRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "DOMAIN_LIGHT_REFUSED",
@@ -313,7 +310,7 @@ loopbackTest(
         "40",
         "--json",
       );
-      expect(setRes.exitCode).toBe(3);
+      expect(setRes.exitCode, `${setRes.stderr}${setRes.stdout}`).toBe(3);
       expect(parseEnvelope(setRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
@@ -347,7 +344,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(readRes.exitCode).toBe(3);
+      expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(3);
       expect(parseEnvelope(readRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "DOMAIN_LIGHT_UNREACHABLE",
@@ -363,7 +360,7 @@ loopbackTest(
         "40",
         "--json",
       );
-      expect(setRes.exitCode).toBe(3);
+      expect(setRes.exitCode, `${setRes.stderr}${setRes.stdout}`).toBe(3);
       expect(parseEnvelope(setRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
@@ -379,34 +376,38 @@ loopbackTest(
 test("light set refuses out-of-range brightness values at the CLI input boundary", async () => {
   const folder = testFolder("light-bounds-");
   try {
-    expect(
-      (
-        await invokeLight(
-          { XDG_CONFIG_HOME: folder },
-          "light",
-          "set",
-          "--brightness",
-          "0",
-          "--json",
-        )
-      ).exitCode,
-    ).toBe(2);
-    expect(
-      (
-        await invokeLight(
-          { XDG_CONFIG_HOME: folder },
-          "light",
-          "set",
-          "--brightness",
-          "101",
-          "--json",
-        )
-      ).exitCode,
-    ).toBe(2);
+    const low = await invokeLight(
+      { XDG_CONFIG_HOME: folder },
+      "light",
+      "set",
+      "--brightness",
+      "0",
+      "--json",
+    );
+    expect(low.exitCode, `${low.stderr}${low.stdout}`).toBe(2);
+    const high = await invokeLight(
+      { XDG_CONFIG_HOME: folder },
+      "light",
+      "set",
+      "--brightness",
+      "101",
+      "--json",
+    );
+    expect(high.exitCode, `${high.stderr}${high.stdout}`).toBe(2);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+function studySetting(homeAssistantUrl: string, tokenWrapper: string) {
+  return {
+    homeAssistantUrl,
+    tokenReference: "op://example-vault/example-item/credential",
+    tokenWrapper,
+    roomName: "Study",
+    roomLights: ["light.example_lamp"],
+  };
+}
 
 loopbackTest(
   "light read falls back to HOME/.config when XDG_CONFIG_HOME is unset",
@@ -417,20 +418,14 @@ loopbackTest(
     });
     try {
       const wrapper = makeFakeWrapper(home, 'printf "fake-token-home\\n"');
-      writeLightSetting(join(home, ".config"), {
-        homeAssistantUrl: ha.url,
-        tokenReference: "op://example-vault/example-item/credential",
-        tokenWrapper: wrapper,
-        roomName: "Study",
-        roomLights: ["light.example_lamp"],
-      });
+      writeLightSetting(join(home, ".config"), studySetting(ha.url, wrapper));
       const readRes = await invokeLight(
         { HOME: home },
         "light",
         "read",
         "--json",
       );
-      expect(readRes.exitCode).toBe(0);
+      expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(0);
       expect(parseEnvelope(readRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "SUCCESS_UNCHANGED",
@@ -439,6 +434,67 @@ loopbackTest(
     } finally {
       ha.close();
       rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+test("light read refuses a setting file containing invalid UTF-8 bytes", async () => {
+  const folder = testFolder("light-utf8-");
+  try {
+    const path = writeLightSetting(folder, {});
+    const encoder = new TextEncoder();
+    const prefix = encoder.encode(
+      '{"homeAssistantUrl":"http://ha.example:8123","tokenReference":"op://example-vault/example-item/credential","tokenWrapper":"/example/bin/with-one-password-token","roomName":"Study',
+    );
+    const suffix = encoder.encode('","roomLights":["light.example_lamp"]}');
+    writeFileSync(path, new Uint8Array([...prefix, 0xff, ...suffix]), {
+      mode: 0o600,
+    });
+    const ran = await invokeLight(
+      { XDG_CONFIG_HOME: folder },
+      "light",
+      "read",
+      "--json",
+    );
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
+    expect(parseEnvelope(ran.stdout)).toMatchObject({
+      commandIdentity: "streamdeck-playground.light-read",
+      causeCode: "DOMAIN_LIGHT_SETTING_INVALID",
+      outcome: "refused",
+      data: null,
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+loopbackTest(
+  "light read accepts a setting file with one UTF-8 BOM",
+  async () => {
+    const folder = testFolder("light-bom-");
+    const ha = startFakeHomeAssistant({
+      "light.example_lamp": { state: "on", brightness: 128 },
+    });
+    try {
+      const wrapper = makeFakeWrapper(folder, 'printf "fake-light-token\\n"');
+      const setting = studySetting(ha.url, wrapper);
+      const path = writeLightSetting(folder, setting);
+      const env = { XDG_CONFIG_HOME: folder };
+      const plain = await invokeLight(env, "light", "read", "--json");
+      const bytes = new TextEncoder().encode(JSON.stringify(setting));
+      writeFileSync(path, new Uint8Array([0xef, 0xbb, 0xbf, ...bytes]), {
+        mode: 0o600,
+      });
+      const bom = await invokeLight(env, "light", "read", "--json");
+      expect([plain.exitCode, bom.exitCode]).toEqual([0, 0]);
+      expect(parseEnvelope(bom.stdout)).toEqual(parseEnvelope(plain.stdout));
+      expect(parseEnvelope(bom.stdout)).toMatchObject({
+        causeCode: "SUCCESS_UNCHANGED",
+        data: { roomName: "Study", power: "on", brightnessPercent: 50 },
+      });
+    } finally {
+      ha.close();
+      rmSync(folder, { recursive: true, force: true });
     }
   },
 );

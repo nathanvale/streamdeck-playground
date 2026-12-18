@@ -1,4 +1,5 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
+import { readJsonText } from "./command-defaults.ts";
 import { fetchHomeAssistantToken } from "./light-client.ts";
 import { lightSettingPath, parseLightDialSetting } from "./light-setting.ts";
 import type { LightDialSetting } from "./light-setting.ts";
@@ -43,7 +44,15 @@ export async function loadLightSetting(
       message: "No light-dial.json setting file exists.",
     };
   }
-  const parsed = parseLightDialSetting(await file.text());
+  const decoded = readJsonText(await file.bytes());
+  if (decoded.kind === "not-utf8") {
+    return {
+      ok: false,
+      causeCode: "DOMAIN_LIGHT_SETTING_INVALID",
+      message: "The Light dial setting file is not valid UTF-8 text.",
+    };
+  }
+  const parsed = parseLightDialSetting(decoded.text);
   if (!parsed.ok) {
     switch (parsed.kind) {
       case "token":
