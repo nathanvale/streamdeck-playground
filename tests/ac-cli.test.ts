@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   invokeCli,
@@ -165,6 +165,37 @@ test("ac set refuses missing or combined --mode and --temperature options", asyn
       commandIdentity: "streamdeck-playground.ac-set",
       causeCode: "DOMAIN_AC_REFUSED",
       outcome: "refused",
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("ac read refuses a setting file containing invalid UTF-8 bytes", async () => {
+  const folder = testFolder("ac-utf8-");
+  try {
+    const path = writeLightSetting(folder, {});
+    const encoder = new TextEncoder();
+    const prefix = encoder.encode(
+      '{"homeAssistantUrl":"http://ha.example:8123","tokenReference":"op://example-vault/example-item/credential","tokenWrapper":"/example/bin/with-one-password-token","roomName":"Study',
+    );
+    const suffix = encoder.encode('","airConditioner":"climate.study_ac"}');
+    writeFileSync(path, new Uint8Array([...prefix, 0xff, ...suffix]), {
+      mode: 0o600,
+    });
+    const ran = await invokeCli(
+      cli,
+      { XDG_CONFIG_HOME: folder },
+      "ac",
+      "read",
+      "--json",
+    );
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
+    expect(parseEnvelope(ran.stdout)).toMatchObject({
+      commandIdentity: "streamdeck-playground.ac-read",
+      causeCode: "DOMAIN_AC_SETTING_INVALID",
+      outcome: "refused",
+      data: null,
     });
   } finally {
     rmSync(folder, { recursive: true, force: true });

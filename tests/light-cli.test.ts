@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   closedPortUrl,
@@ -436,3 +436,33 @@ loopbackTest(
     }
   },
 );
+
+test("light read refuses a setting file containing invalid UTF-8 bytes", async () => {
+  const folder = testFolder("light-utf8-");
+  try {
+    const path = writeLightSetting(folder, {});
+    const encoder = new TextEncoder();
+    const prefix = encoder.encode(
+      '{"homeAssistantUrl":"http://ha.example:8123","tokenReference":"op://example-vault/example-item/credential","tokenWrapper":"/example/bin/with-one-password-token","roomName":"Study',
+    );
+    const suffix = encoder.encode('","roomLights":["light.example_lamp"]}');
+    writeFileSync(path, new Uint8Array([...prefix, 0xff, ...suffix]), {
+      mode: 0o600,
+    });
+    const ran = await invokeLight(
+      { XDG_CONFIG_HOME: folder },
+      "light",
+      "read",
+      "--json",
+    );
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
+    expect(parseEnvelope(ran.stdout)).toMatchObject({
+      commandIdentity: "streamdeck-playground.light-read",
+      causeCode: "DOMAIN_LIGHT_SETTING_INVALID",
+      outcome: "refused",
+      data: null,
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

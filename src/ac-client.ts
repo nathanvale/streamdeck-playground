@@ -3,6 +3,8 @@ import { minTargetTemperature } from "./ac-brands.ts";
 import type { TargetTemperature } from "./ac-brands.ts";
 import type { AcDialConfig } from "./ac-config.ts";
 import type { AcFeedOutput } from "./ac-output.ts";
+import { readHomeAssistantJson } from "./light-client.ts";
+import type { FetchRequest } from "./light-client.ts";
 
 type AcClientResult =
   | { readonly ok: true; readonly output: AcFeedOutput }
@@ -15,8 +17,6 @@ type AcClientResult =
 type TokenFetchResult =
   | { readonly ok: true; readonly token: string }
   | { readonly ok: false; readonly cause?: unknown };
-
-type FetchRequest = (url: string, init: RequestInit) => Promise<Response>;
 
 const tokenTimeoutMilliseconds = 10_000;
 const tokenOutputLimitBytes = 4_096;
@@ -123,13 +123,9 @@ export async function readAirConditioner(
     return { ok: false, kind: "unreachable", cause: error };
   }
   if (!response.ok) return { ok: false, kind: "refused" };
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch (error) {
-    return { ok: false, kind: "refused", cause: error };
-  }
-  const parsed = parseHomeAssistantAcState(config.roomName, body);
+  const json = await readHomeAssistantJson(response);
+  if (!json.ok) return json;
+  const parsed = parseHomeAssistantAcState(config.roomName, json.body);
   if (parsed === undefined) return { ok: false, kind: "refused" };
   return { ok: true, output: parsed };
 }

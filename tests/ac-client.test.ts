@@ -172,3 +172,23 @@ test("an already-aborted signal before the first request never calls fetch", asy
   expect(read).toEqual({ ok: false, kind: "unreachable" });
   expect(calls).toBe(0);
 });
+
+test("readAirConditioner refuses a response containing invalid UTF-8 bytes", async () => {
+  const encoder = new TextEncoder();
+  const prefix = encoder.encode(
+    '{"state":"off","attributes":{"max_temp":28,"friendly_name":"AC',
+  );
+  const suffix = encoder.encode('"}}');
+  const bytes = new Uint8Array([...prefix, 0xff, ...suffix]);
+
+  const result = await readAirConditioner(
+    config,
+    "tok",
+    new AbortController().signal,
+    stubFetch(() => new Response(bytes, { status: 200 })),
+  );
+  expect(result.ok).toBe(false);
+  if (result.ok) throw new Error("expected-refusal");
+  expect(result.kind).toBe("refused");
+  expect(result.cause).toBeInstanceOf(TypeError);
+});

@@ -218,3 +218,28 @@ test("people refuses duplicate first names because Current person memory needs a
     roster.remove();
   }
 });
+
+test("people refuses a roster file containing invalid UTF-8 bytes", () => {
+  const folder = testFolder("people-utf8-");
+  const path = join(folder, "roster.json");
+  const encoder = new TextEncoder();
+  const prefix = encoder.encode('{"people":[{"firstName":"Ada","plan":"Walk');
+  const suffix = encoder.encode(
+    '","nextTime":null,"noteLink":"obsidian://open?vault=example-vault&file=People%2FAda"}]}',
+  );
+  writeFileSync(path, new Uint8Array([...prefix, 0xff, ...suffix]));
+  try {
+    const ran = invoke("people", "--json", "--roster-file", path);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
+    expect(JSON.parse(ran.stdout)).toMatchObject({
+      result: {
+        commandIdentity: "streamdeck-playground.people",
+        causeCode: "DOMAIN_PEOPLE_ROSTER_MALFORMED",
+        outcome: "refused",
+        data: null,
+      },
+    });
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});

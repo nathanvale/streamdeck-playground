@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { lightEntityId } from "../src/light-brands.ts";
-import { turnRoomLightsOff, turnRoomLightsOn } from "../src/light-client.ts";
+import {
+  readRoomLights,
+  turnRoomLightsOff,
+  turnRoomLightsOn,
+} from "../src/light-client.ts";
 import type { LightDialSetting } from "../src/light-setting.ts";
 import { startFakeHomeAssistant } from "./support/fake-home-assistant.ts";
 import { shouldSkipLoopback } from "./support/loopback-connect-probe.ts";
@@ -54,3 +58,26 @@ loopbackTest(
     }
   },
 );
+
+test("readRoomLights refuses a response containing invalid UTF-8 bytes", async () => {
+  const setting: LightDialSetting = {
+    homeAssistantUrl: "http://ha.example:8123",
+    tokenReference: "op://example-vault/example-item/credential",
+    tokenWrapper: "/example/bin/with-one-password-token",
+    roomName: "Study",
+    roomLights: [mustEntity("light.example_lamp")],
+  };
+  const encoder = new TextEncoder();
+  const prefix = encoder.encode(
+    '{"state":"off","attributes":{"friendly_name":"Lamp',
+  );
+  const suffix = encoder.encode('"}}');
+  const bytes = new Uint8Array([...prefix, 0xff, ...suffix]);
+  const result = await readRoomLights(setting, "fake-token", () =>
+    Promise.resolve(new Response(bytes, { status: 200 })),
+  );
+  expect(result.ok).toBe(false);
+  if (result.ok) throw new Error("expected-refusal");
+  expect(result.kind).toBe("refused");
+  expect(result.cause).toBeInstanceOf(TypeError);
+});
