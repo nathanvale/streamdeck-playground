@@ -6,11 +6,15 @@ import type { AcFeedOutput } from "./ac-output.ts";
 
 type AcClientResult =
   | { readonly ok: true; readonly output: AcFeedOutput }
-  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+  | {
+      readonly ok: false;
+      readonly kind: "unreachable" | "refused";
+      readonly cause?: unknown;
+    };
 
 type TokenFetchResult =
   | { readonly ok: true; readonly token: string }
-  | { readonly ok: false };
+  | { readonly ok: false; readonly cause?: unknown };
 
 type FetchRequest = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -40,8 +44,8 @@ export async function fetchAcHomeAssistantToken(
         ? inspected.stdout.trim()
         : "";
     return token === "" ? { ok: false } : { ok: true, token };
-  } catch {
-    return { ok: false };
+  } catch (error) {
+    return { ok: false, cause: error };
   }
 }
 
@@ -115,15 +119,15 @@ export async function readAirConditioner(
       headers: { Authorization: `Bearer ${token}` },
       signal: requestSignal(signal),
     });
-  } catch {
-    return { ok: false, kind: "unreachable" };
+  } catch (error) {
+    return { ok: false, kind: "unreachable", cause: error };
   }
   if (!response.ok) return { ok: false, kind: "refused" };
   let body: unknown;
   try {
     body = await response.json();
-  } catch {
-    return { ok: false, kind: "refused" };
+  } catch (error) {
+    return { ok: false, kind: "refused", cause: error };
   }
   const parsed = parseHomeAssistantAcState(config.roomName, body);
   if (parsed === undefined) return { ok: false, kind: "refused" };
@@ -132,7 +136,11 @@ export async function readAirConditioner(
 
 type ServicePostResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+  | {
+      readonly ok: false;
+      readonly kind: "unreachable" | "refused";
+      readonly cause?: unknown;
+    };
 
 async function postAcService(
   config: AcDialConfig,
@@ -155,8 +163,8 @@ async function postAcService(
       body: JSON.stringify(payload),
       signal: requestSignal(signal),
     });
-  } catch {
-    return { ok: false, kind: "unreachable" };
+  } catch (error) {
+    return { ok: false, kind: "unreachable", cause: error };
   }
   if (!response.ok) return { ok: false, kind: "refused" };
   return { ok: true };

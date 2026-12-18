@@ -14,11 +14,15 @@ type HomeAssistantLightState =
 
 type LightClientResult =
   | { readonly ok: true; readonly output: LightCliOutput }
-  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+  | {
+      readonly ok: false;
+      readonly kind: "unreachable" | "refused";
+      readonly cause?: unknown;
+    };
 
 type TokenFetchResult =
   | { readonly ok: true; readonly token: string }
-  | { readonly ok: false };
+  | { readonly ok: false; readonly cause?: unknown };
 
 const tokenTimeoutMilliseconds = 10_000;
 const tokenOutputLimitBytes = 4_096;
@@ -44,8 +48,8 @@ export async function fetchHomeAssistantToken(
     const token = result.stdout.trim();
     if (token.length === 0) return { ok: false };
     return { ok: true, token };
-  } catch {
-    return { ok: false };
+  } catch (error) {
+    return { ok: false, cause: error };
   }
 }
 
@@ -125,8 +129,8 @@ export async function readRoomLights(
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(homeAssistantTimeoutMilliseconds),
       });
-    } catch {
-      return { ok: false, kind: "unreachable" };
+    } catch (error) {
+      return { ok: false, kind: "unreachable", cause: error };
     }
     if (!response.ok) {
       return { ok: false, kind: "refused" };
@@ -134,8 +138,8 @@ export async function readRoomLights(
     let body: unknown;
     try {
       body = await response.json();
-    } catch {
-      return { ok: false, kind: "refused" };
+    } catch (error) {
+      return { ok: false, kind: "refused", cause: error };
     }
     const parsed = parseHomeAssistantLightState(body);
     if (parsed === undefined) {
@@ -148,7 +152,11 @@ export async function readRoomLights(
 
 type ServicePostResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly kind: "unreachable" | "refused" };
+  | {
+      readonly ok: false;
+      readonly kind: "unreachable" | "refused";
+      readonly cause?: unknown;
+    };
 
 async function postLightService(
   setting: LightDialSetting,
@@ -169,8 +177,8 @@ async function postLightService(
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(homeAssistantTimeoutMilliseconds),
     });
-  } catch {
-    return { ok: false, kind: "unreachable" };
+  } catch (error) {
+    return { ok: false, kind: "unreachable", cause: error };
   }
   if (!response.ok) {
     return { ok: false, kind: "refused" };
