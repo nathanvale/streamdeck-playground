@@ -11,6 +11,6 @@ Each line is the review form of one decision under Decide in [SKILL.md](SKILL.md
 - per-copy memory kept in Shared state, or shared truth kept in a Copy view;
 - a send carrying a step instead of a whole target;
 - a Slot with no table row, or a table test never seen red;
-- a helper exported from the file it serves while only one file uses it, or a file or folder named `utils`, `helpers`, `common`, `shared` or `misc`;
+- a function exported from the file it serves while only one file uses it, or a file or folder named `utils`, `helpers`, `common`, `shared` or `misc`;
 - a Recipe that names its action id or Connector instead of leaving both to its Plug;
 - a gesture, card or state named outside the glossary.

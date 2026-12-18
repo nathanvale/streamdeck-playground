@@ -7,7 +7,7 @@
 - **Recipe:** a recipe of Slots for one kind of placed action: a Key recipe or a Dial recipe.
 - **Slot:** one named place in a Recipe a Piece fills.
 - **Piece:** a small shared piece that fills a Slot in two or more Recipes.
-- **Intent:** what a Slot asks the Deck core to do.
+- **Intent:** what a Slot tells the Deck core to do.
 - **Shared state** and **Copy view:** what every copy sees, and what one copy remembers.
 - **Plug:** a checked pairing of an action id, one Connector and one Recipe.
 - **Stale card** and **Offline card:** a card still showing the last good values after two failed reads (marked offline), or a card with no values when no read has ever succeeded (`failing` reading).
