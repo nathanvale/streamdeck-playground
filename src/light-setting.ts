@@ -51,15 +51,12 @@ function parseHomeAssistantUrl(source: object): string | undefined {
   const raw = nonEmptyString(source, "homeAssistantUrl");
   if (raw === undefined) return undefined;
   if (raw.includes("?") || raw.includes("#")) return undefined;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return undefined;
-    }
-    return raw.replace(/\/+$/, "");
-  } catch {
+  const parsed = URL.parse(raw);
+  if (parsed === null) return undefined;
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return undefined;
   }
+  return raw.replace(/\/+$/, "");
 }
 
 function parseTokenReference(source: object): string | undefined {
@@ -100,12 +97,15 @@ export function parseLightDialSetting(text: string): LightSettingParseResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    return {
-      ok: false,
-      kind: "setting",
-      reason: "The Light dial setting file is not valid JSON.",
-    };
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return {
+        ok: false,
+        kind: "setting",
+        reason: "The Light dial setting file is not valid JSON.",
+      };
+    }
+    throw error;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return {

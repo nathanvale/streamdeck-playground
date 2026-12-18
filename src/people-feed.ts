@@ -8,11 +8,8 @@ export type PeopleFeed = { people: PersonEntry[] };
 
 export function noteLink(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  try {
-    return new URL(value).protocol === "obsidian:" ? value : undefined;
-  } catch {
-    return undefined;
-  }
+  const parsed = URL.parse(value);
+  return parsed !== null && parsed.protocol === "obsidian:" ? value : undefined;
 }
 
 function textField(source: object, name: string): string | undefined {
