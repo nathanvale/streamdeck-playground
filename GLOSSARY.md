@@ -98,3 +98,14 @@ _Avoid_: data source, provider, poller, API
 **Note link**:
 The `obsidian://` address a **Dial press** or **Strip tap** opens for the **Current person**'s note.
 _Avoid_: deep link, URI, URL (unqualified)
+
+<!-- BEGIN:agent-repo-template-glossary -->
+
+## Template words
+
+Bootstrap wrote these words, and the Template upgrade rewrites them; a check refuses a hand edit inside this Marked block. Write this repository's own words above it.
+
+**ADR**:
+A decision record: one hard-to-reverse design decision and its trade-offs.
+
+<!-- END:agent-repo-template-glossary -->

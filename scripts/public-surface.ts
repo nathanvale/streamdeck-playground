@@ -5,10 +5,23 @@ import {
   readStagedGlossary,
 } from "./repository-glossary.ts";
 import {
+  type ContentPath,
+  contentPathApprovals,
+  contentPathsOf,
   matchesSurface,
+  earlierContentPathsOf,
   type PublicSurface,
   publicSurfaceFile,
 } from "./surface-match.ts";
+import {
+  type ContentPolicy,
+  judgedNames,
+  keptByRenames,
+  type PathItem,
+  regularFileTest,
+  type RenamePair,
+} from "./name-moves.ts";
+import { segmentWords } from "./plain-words.ts";
 import { stagedTexts } from "./staged-texts.ts";
 import {
   isWorkspaceRepository,
@@ -46,36 +59,82 @@ export function recordedListSelection(
   return selected;
 }
 
-export function readPublicSurface(text: string): PublicSurface {
+function ownedPathKeys(rawOwned: unknown): readonly string[] {
+  return typeof rawOwned === "object" &&
+    rawOwned !== null &&
+    !Array.isArray(rawOwned)
+    ? Object.keys(rawOwned)
+    : [];
+}
+
+export const contentPathList = {
+  file: publicSurfaceFile,
+  gate: "the names check",
+  repair:
+    "name the content with glossary or plain words instead; a content path takes its approval in the top-level approved object, under contentPaths and keyed by the pattern",
+  entries: (_file: string, text: string) => {
+    const contentPaths = readEarlierSurface(text).contentPaths ?? [];
+    const approvals = contentPathApprovals(JSON.parse(text), contentPaths);
+    return contentPaths.map((pattern) => ({
+      identity: JSON.stringify(["contentPaths", pattern]),
+      label: `a content path "${pattern}"`,
+      size: 1,
+      approved: approvals.get(pattern),
+    }));
+  },
+};
+
+// Interface: a base commit's surface, whose content paths an older rule may
+// have kept; they only ever widen what the names check judges.
+export function readEarlierSurface(text: string): PublicSurface {
+  return readPublicSurface(text, earlierContentPathsOf);
+}
+
+export function readPublicSurface(
+  text: string,
+  readContentPaths: typeof contentPathsOf = contentPathsOf,
+): PublicSurface {
   const value: unknown = JSON.parse(text);
-  const fields = new Map(
+  const fields = new Map<string, unknown>(
     typeof value === "object" && value !== null ? Object.entries(value) : [],
   );
+  const nonEmpty = (item: unknown): item is string =>
+    typeof item === "string" && item.trim() !== "";
   function patterns(key: string): string[] {
     const list: unknown = fields.get(key);
-    if (
-      !Array.isArray(list) ||
-      !list.every(
-        (item: unknown) => typeof item === "string" && item.trim() !== "",
-      )
-    )
+    if (!Array.isArray(list) || !list.every(nonEmpty))
       throw new Error(
         `${publicSurfaceFile} needs a "${key}" array of non-empty glob patterns. Repair: list the public surface's files.`,
       );
-    return list as string[];
+    return list;
   }
-  return {
+  const ownedPaths = ownedPathKeys(fields.get("templateOwnedPaths"));
+  const listedTemplatePaths = fields.has("templatePaths")
+    ? patterns("templatePaths")
+    : [];
+  const combinedTemplatePaths =
+    fields.has("templatePaths") || ownedPaths.length > 0
+      ? [...new Set([...listedTemplatePaths, ...ownedPaths])].toSorted()
+      : undefined;
+  const code = {
     exports: patterns("exports"),
     consumedExports: patterns("consumedExports"),
     importers: patterns("importers"),
+  };
+  return {
+    ...code,
     ...(fields.has("templateDeclarations")
       ? { templateDeclarations: patterns("templateDeclarations") }
       : {}),
     ...(fields.has("recordedLists")
       ? { recordedLists: patterns("recordedLists") }
       : {}),
-    ...(fields.has("templatePaths")
-      ? { templatePaths: patterns("templatePaths") }
+    ...(combinedTemplatePaths !== undefined
+      ? { templatePaths: combinedTemplatePaths }
+      : {}),
+    ...(ownedPaths.length > 0 ? { templateOwnedPaths: ownedPaths } : {}),
+    ...(fields.has("contentPaths")
+      ? { contentPaths: readContentPaths(fields.get("contentPaths"), code) }
       : {}),
   };
 }
@@ -94,19 +153,182 @@ function readOptionalFile(
     : readFileSync(join(root, path), "utf8");
 }
 
+function surfaceAt(root: string, staged: boolean): PublicSurface | undefined {
+  const text = readOptionalFile(root, publicSurfaceFile, staged);
+  return text === undefined ? undefined : readPublicSurface(text);
+}
+
+const templateNamedFiles = ["AGENTS.md"];
+
+function contentPolicy(
+  root: string,
+  staged: boolean,
+  base: string | readonly string[],
+  surface: PublicSurface | undefined,
+): ContentPolicy {
+  return {
+    contentPaths: surface?.contentPaths ?? [],
+    earlierContentPaths: baseContentPaths(root, base),
+    isRegularFile: regularFileTest(root, staged),
+  };
+}
+
 export function repositoryNamePaths(
   root: string,
   staged: boolean,
   paths: readonly string[],
+  base: string | readonly string[],
+  renames: readonly RenamePair[] = [],
 ): string[] {
-  const text = readOptionalFile(root, publicSurfaceFile, staged);
-  if (text === undefined) return [...paths];
-  const copies = new Set(
-    namesOnPaths(readPublicSurface(text).templatePaths ?? []),
+  const surface = surfaceAt(root, staged);
+  const policy = contentPolicy(root, staged, base, surface);
+  const exempted = [...policy.contentPaths, ...policy.earlierContentPaths];
+  const folded = exempted.map((pattern) => pattern.toLowerCase());
+  const renamed = keptByRenames(
+    renames.filter(({ from }) => !matchesSurface(from.toLowerCase(), folded)),
   );
-  return paths.filter((path) => !copies.has(path));
+  const copies = new Set(
+    surface === undefined
+      ? []
+      : namesOnPaths([...templateNamedFiles, ...(surface.templatePaths ?? [])]),
+  );
+  return judgedNames(paths, policy, renamed).filter(
+    (path) => !copies.has(path),
+  );
 }
 
+export function repositoryPathItems(
+  root: string,
+  staged: boolean,
+  items: readonly PathItem[],
+  base: string | readonly string[],
+  renames: readonly RenamePair[],
+): PathItem[] {
+  const judged = repositoryNamePaths(
+    root,
+    staged,
+    items.map(({ path }) => path),
+    base,
+    renames,
+  );
+  const given = new Set(items.map(({ path }) => path));
+  return [
+    ...items.filter(({ path }) => judged.includes(path)),
+    ...judged
+      .filter((path) => !given.has(path))
+      .map((path) => ({ path, isFile: false })),
+  ];
+}
+
+const maxCachedCommits = 64;
+const contentPathsByCommit = new Map<string, readonly ContentPath[]>();
+
+function cacheContentPaths(key: string, found: readonly ContentPath[]): void {
+  if (key === "") return;
+  if (contentPathsByCommit.size >= maxCachedCommits) {
+    const oldest = contentPathsByCommit.keys().next().value;
+    if (oldest !== undefined) contentPathsByCommit.delete(oldest);
+  }
+  contentPathsByCommit.set(key, found);
+}
+
+function readSurfaceAtRevision(
+  root: string,
+  revision: string,
+): readonly ContentPath[] {
+  const listed = gitInNamesCheck(root, [
+    "ls-tree",
+    "-z",
+    revision,
+    "--",
+    publicSurfaceFile,
+  ]);
+  if (listed.exitCode !== 0)
+    throw new Error(
+      `git ls-tree ${revision} -- ${publicSurfaceFile} exited ${String(listed.exitCode)}: ${listed.stderr.toString().trim()}. Repair: fetch ${revision} with full history, then run bun run check:names again.`,
+    );
+  if (listed.stdout.toString() === "") return [];
+  const shown = gitInNamesCheck(root, [
+    "show",
+    `${revision}:${publicSurfaceFile}`,
+  ]);
+  if (shown.exitCode !== 0)
+    throw new Error(
+      `git show ${revision}:${publicSurfaceFile} exited ${String(shown.exitCode)}: ${shown.stderr.toString().trim()}. Repair: verify the Git object store for ${revision}, then run bun run check:names again.`,
+    );
+  return readEarlierSurface(shown.stdout.toString()).contentPaths ?? [];
+}
+
+function contentPathsAt(
+  root: string,
+  revision: string,
+): readonly ContentPath[] {
+  const key = /^[0-9a-f]{40,64}$/.test(revision) ? `${root}\0${revision}` : "";
+  const known = contentPathsByCommit.get(key);
+  if (known !== undefined) return known;
+  if (!existsSync(join(root, ".git"))) return [];
+  if (
+    revision === "HEAD" &&
+    gitInNamesCheck(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+      .exitCode === 1
+  )
+    return [];
+  const found = readSurfaceAtRevision(root, revision);
+  cacheContentPaths(key, found);
+  return found;
+}
+
+function baseContentPaths(
+  root: string,
+  base: string | readonly string[],
+): ContentPath[] {
+  return [base].flat().flatMap((revision) => contentPathsAt(root, revision));
+}
+
+export function droppedContentFiles(
+  root: string,
+  staged: boolean,
+  base: string | readonly string[],
+): string[] {
+  const { contentPaths, earlierContentPaths, isRegularFile } = contentPolicy(
+    root,
+    staged,
+    base,
+    surfaceAt(root, staged),
+  );
+  if (earlierContentPaths.length === 0) return [];
+  return trackedFiles(root, staged).filter(
+    (file) =>
+      matchesSurface(file, earlierContentPaths) &&
+      !(matchesSurface(file, contentPaths) && isRegularFile(file)),
+  );
+}
+
+export function basePathWords(
+  root: string,
+  staged: boolean,
+  base: string | readonly string[],
+  files: readonly string[],
+): string[] {
+  const contentPaths = [
+    ...(surfaceAt(root, staged)?.contentPaths ?? []),
+    ...baseContentPaths(root, base),
+  ];
+  const judged = files.filter((file) => !matchesSurface(file, contentPaths));
+  const dirs = new Set<string>();
+  const words: string[] = [];
+  for (const file of judged) {
+    const parts = file.split("/");
+    for (let end = 1; end < parts.length; end += 1) {
+      const dir = parts.slice(0, end).join("/");
+      if (dirs.has(dir)) continue;
+      dirs.add(dir);
+      words.push(...segmentWords(dir, false));
+    }
+    words.push(...segmentWords(file, true));
+  }
+  return words;
+}
 function readJsonManifest(
   root: string,
   path: string,

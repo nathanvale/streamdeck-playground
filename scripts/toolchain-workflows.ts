@@ -1,14 +1,72 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { MiseVersion } from "./mise-adapter.ts";
+import { lstatSync, realpathSync } from "node:fs";
+import { join, sep } from "node:path";
+import {
+  compareVersions,
+  LOCK_COMMAND,
+  type MiseVersion,
+  type MiseVersionResult,
+} from "./mise-adapter.ts";
 import {
   toolchainFinding,
   type ToolchainFinding,
+  unreadableFileFinding,
 } from "./toolchain-diagnostics.ts";
+import {
+  isFolder,
+  loadBoundedFiles,
+  readBoundedUtf8,
+} from "./toolchain-files.ts";
+
+export { readBoundedUtf8 };
+
+export function judgeMiseVersion(
+  version: MiseVersionResult,
+  minVersion: MiseVersion,
+): readonly ToolchainFinding[] | "ready" {
+  switch (version.kind) {
+    case "missing":
+      return [toolchainFinding("D1", "mise is not installed on PATH.")];
+    case "invalid-version":
+      return [
+        toolchainFinding(
+          "D24",
+          `mise --version output "${version.firstLine}" cannot be read as a version.`,
+        ),
+      ];
+    case "timed-out":
+      return [
+        toolchainFinding(
+          "D25",
+          `${version.command} timed out after ${String(version.limitMilliseconds)} ms.`,
+        ),
+      ];
+    case "exited":
+      return [
+        toolchainFinding(
+          "D24",
+          `mise --version exited ${String(version.exitCode)} (${version.stderrFirstLine}).`,
+        ),
+      ];
+    case "ok":
+      return compareVersions(version.version, minVersion) < 0
+        ? [
+            toolchainFinding(
+              "D2",
+              `found mise ${version.version}, required at least ${minVersion}; lock checks skipped.`,
+            ),
+          ]
+        : "ready";
+    default: {
+      const unhandled: never = version;
+      return unhandled;
+    }
+  }
+}
 
 export type WorkflowFile = {
   readonly file: string;
   readonly content: string;
+  readonly readError?: string | undefined;
 };
 
 type WorkflowStep = Record<string, unknown>;
@@ -40,9 +98,8 @@ function extractSteps(container: unknown): readonly WorkflowStep[] {
 
 function workflowJobs(
   file: string,
-  document: unknown,
+  document: Record<string, unknown>,
 ): readonly (readonly [string, readonly WorkflowStep[]])[] {
-  if (!isRecord(document)) return [];
   if (file.startsWith(".github/actions/"))
     return [["composite action", extractSteps(document.runs)]];
   if (!isRecord(document.jobs)) return [];
@@ -97,7 +154,7 @@ function isValidD15Followup(
     nextIf.includes("failure()") &&
     nextIf.includes(`steps.${id}.outcome == 'failure'`) &&
     nextRun.includes("D15") &&
-    nextRun.includes("Renovate did not refresh the lock")
+    nextRun.includes(LOCK_COMMAND)
   );
 }
 
@@ -148,12 +205,49 @@ function judgeStep(
   return { findings, isMise };
 }
 
-function parseWorkflowYaml(content: string): unknown {
+type ParsedWorkflowYaml =
+  | { readonly ok: true; readonly document: Record<string, unknown> }
+  | { readonly ok: false; readonly reason: string };
+
+function firstErrorLine(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.split(/\r?\n/)[0]?.trim() ?? message;
+}
+
+function parseWorkflowYaml(content: string): ParsedWorkflowYaml {
+  let parsed: unknown;
   try {
-    return Bun.YAML.parse(content);
-  } catch {
-    return undefined;
+    parsed = Bun.YAML.parse(content);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `is not valid YAML (${firstErrorLine(error)})`,
+    };
   }
+  if (!isRecord(parsed))
+    return { ok: false, reason: "root value must be a YAML mapping" };
+  return { ok: true, document: parsed };
+}
+
+function checkWorkflowDocument(
+  file: string,
+  document: Record<string, unknown>,
+  minVersion: MiseVersion,
+): {
+  readonly findings: readonly ToolchainFinding[];
+  readonly miseSteps: number;
+} {
+  const findings: ToolchainFinding[] = [];
+  let miseSteps = 0;
+  for (const [jobName, steps] of workflowJobs(file, document)) {
+    for (const [index, step] of steps.entries()) {
+      const where = `${file} job ${jobName} step ${stepLabel(step, index)}`;
+      const checked = judgeStep(where, step, steps[index + 1], minVersion);
+      if (checked.isMise) miseSteps += 1;
+      findings.push(...checked.findings);
+    }
+  }
+  return { findings, miseSteps };
 }
 
 export function checkWorkflowFiles(
@@ -162,21 +256,24 @@ export function checkWorkflowFiles(
 ): readonly ToolchainFinding[] {
   if (workflows.length === 0) return [];
   const findings: ToolchainFinding[] = [];
+  let validWorkflowCount = 0;
   let miseStepCount = 0;
-  for (const { file, content } of workflows) {
-    for (const [jobName, steps] of workflowJobs(
-      file,
-      parseWorkflowYaml(content),
-    )) {
-      for (const [index, step] of steps.entries()) {
-        const where = `${file} job ${jobName} step ${stepLabel(step, index)}`;
-        const checked = judgeStep(where, step, steps[index + 1], minVersion);
-        if (checked.isMise) miseStepCount += 1;
-        findings.push(...checked.findings);
-      }
+  for (const { file, content, readError } of workflows) {
+    if (readError !== undefined) {
+      findings.push(unreadableFileFinding("D27", file, readError));
+      continue;
     }
+    const parsed = parseWorkflowYaml(content);
+    if (!parsed.ok) {
+      findings.push(toolchainFinding("D27", `${file} ${parsed.reason}.`));
+      continue;
+    }
+    validWorkflowCount += 1;
+    const checked = checkWorkflowDocument(file, parsed.document, minVersion);
+    miseStepCount += checked.miseSteps;
+    findings.push(...checked.findings);
   }
-  if (miseStepCount === 0)
+  if (validWorkflowCount > 0 && miseStepCount === 0)
     findings.push(
       toolchainFinding(
         "D12",
@@ -189,25 +286,15 @@ export function checkWorkflowFiles(
 export async function loadWorkflowFiles(
   root: string,
 ): Promise<readonly WorkflowFile[]> {
-  const patterns = [
-    ".github/workflows/*.{yml,yaml}",
-    ".github/actions/**/action.{yml,yaml}",
-  ];
-  const loaded: WorkflowFile[] = [];
-  for (const pattern of patterns) {
-    const files = await Array.fromAsync(
-      new Bun.Glob(pattern).scan({ cwd: root, dot: true }),
-    );
-    for (const file of files.toSorted())
-      loaded.push({ file, content: readFileSync(join(root, file), "utf8") });
-  }
-  return loaded;
+  return await loadBoundedFiles(
+    root,
+    [".github/workflows/*.{yml,yaml}", ".github/actions/**/action.{yml,yaml}"],
+    MAX_DRIFT_FILE_BYTES,
+    { dot: true },
+  );
 }
 
-export type BunfigFile = {
-  readonly file: string;
-  readonly content: string;
-};
+export type BunfigFile = WorkflowFile;
 
 const BUNFIG_PATTERNS = [
   "bunfig.toml",
@@ -218,18 +305,9 @@ const BUNFIG_PATTERNS = [
 export async function loadBunfigFiles(
   root: string,
 ): Promise<readonly BunfigFile[]> {
-  if (!existsSync(root)) return [];
-  const loaded: BunfigFile[] = [];
-  for (const pattern of BUNFIG_PATTERNS) {
-    const files = await Array.fromAsync(
-      new Bun.Glob(pattern).scan({ cwd: root }),
-    );
-    for (const file of files
-      .filter((path) => !path.split("/").includes("node_modules"))
-      .toSorted())
-      loaded.push({ file, content: readFileSync(join(root, file), "utf8") });
-  }
-  return loaded;
+  return await loadBoundedFiles(root, BUNFIG_PATTERNS, MAX_DRIFT_FILE_BYTES, {
+    skipNodeModules: true,
+  });
 }
 
 function bunfigEnvCause(content: string): string | undefined {
@@ -248,6 +326,8 @@ export function checkBunfigFiles(
   files: readonly BunfigFile[],
 ): readonly ToolchainFinding[] {
   return files.flatMap((bunfig) => {
+    if (bunfig.readError !== undefined)
+      return [unreadableFileFinding("D26", bunfig.file, bunfig.readError)];
     const cause = bunfigEnvCause(bunfig.content);
     return cause === undefined
       ? []
@@ -259,4 +339,152 @@ export async function checkBunfigs(
   root: string,
 ): Promise<readonly ToolchainFinding[]> {
   return checkBunfigFiles(await loadBunfigFiles(root));
+}
+
+const MAX_DRIFT_FILE_BYTES = 1_048_576;
+
+const ALLOWED_BUN_VERSION_FIXTURES: readonly string[] = [
+  "tests/fixtures/mise-contract/recording.json",
+] as const;
+
+const EXEMPT_DRIFT_FILES: ReadonlySet<string> = new Set([
+  "mise.toml",
+  "mise.lock",
+  "package.json",
+  "generated-repository/settings/package.json",
+]);
+
+const DRIFT_PATTERNS: readonly string[] = [
+  ".agents/skills/**/*",
+  "docs/**/*",
+  "AGENTS.md",
+  "CODING_STANDARDS.md",
+  "GLOSSARY.md",
+  ".github/workflows/*.{yml,yaml}",
+  ".github/actions/**/*",
+  "tests/fixtures/**/*",
+] as const;
+
+const BUN_VERSION_PATTERNS: readonly RegExp[] = [
+  /\bbun@v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gi,
+  /\boven\/bun:v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gi,
+  /\bbun\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gi,
+  /\bbun-version["']?\s*[:=]\s*["']?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gi,
+  /\bMISE_BUN_VERSION\s*=\s*["']?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/g,
+  /^\s*bun\s*=\s*["']v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)["']/gm,
+];
+
+type BunVersionMatch = {
+  readonly line: number;
+  readonly version: string;
+};
+
+function findBunVersionLines(content: string): readonly BunVersionMatch[] {
+  const matches: BunVersionMatch[] = [];
+  for (const [index, text] of content.split(/\r?\n/).entries()) {
+    const seen = new Set<string>();
+    for (const pattern of BUN_VERSION_PATTERNS) {
+      pattern.lastIndex = 0;
+      for (const hit of text.matchAll(pattern)) {
+        const version = hit[1];
+        if (version !== undefined && !seen.has(version)) {
+          seen.add(version);
+          matches.push({ line: index + 1, version });
+        }
+      }
+    }
+  }
+  return matches;
+}
+
+export type BunVersionDriftOptions = {
+  readonly root: string;
+  readonly allowedFixtures?: readonly string[] | undefined;
+  readonly maxFileBytes?: number | undefined;
+};
+
+async function collectScanFiles(root: string): Promise<readonly string[]> {
+  const files = new Set<string>();
+  for (const pattern of DRIFT_PATTERNS) {
+    for await (const file of new Bun.Glob(pattern).scan({
+      cwd: root,
+      dot: true,
+      onlyFiles: false,
+    })) {
+      const normalized = file.replaceAll("\\", "/");
+      if (!normalized.split("/").includes("node_modules"))
+        files.add(normalized);
+    }
+  }
+  return [...files].toSorted();
+}
+
+function symbolicLinkOf(root: string, file: string): string | undefined {
+  const path = join(root, file);
+  let target: string;
+  try {
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
+      return undefined;
+    target = realpathSync(path);
+  } catch (error) {
+    const code = String(Reflect.get(Object(error), "code"));
+    if (code === "ENOENT") return "a symbolic link whose target does not exist";
+    if (code === "ELOOP") return "a symbolic link that loops";
+    return `a symbolic link that cannot be resolved (${code})`;
+  }
+  const top = realpathSync(root);
+  return target === top || target.startsWith(`${top}${sep}`)
+    ? "inside"
+    : "a symbolic link to a path outside the repository";
+}
+
+function judgeDriftFile(
+  root: string,
+  file: string,
+  maxBytes: number,
+): readonly ToolchainFinding[] {
+  const link = symbolicLinkOf(root, file);
+  if (link === "inside") return [];
+  if (link !== undefined) return [unreadableFileFinding("D11", file, link)];
+  const read = readBoundedUtf8(join(root, file), maxBytes);
+  if (read.kind === "binary" || read.kind === "directory") return [];
+  if (read.kind === "too-large")
+    return [
+      toolchainFinding(
+        "D11",
+        `${file} (${String(read.size)} bytes) exceeds the ${String(maxBytes)}-byte drift scan limit.`,
+      ),
+    ];
+  if (read.kind === "unreadable")
+    return [unreadableFileFinding("D11", file, read.reason)];
+  return findBunVersionLines(read.content).map((hit) =>
+    toolchainFinding(
+      "D11",
+      `${file}:${String(hit.line)} names Bun ${hit.version} outside mise.toml, mise.lock, the Support floor, and the fixture allowlist.`,
+    ),
+  );
+}
+
+export async function checkBunVersionDrift(
+  options: BunVersionDriftOptions,
+): Promise<readonly ToolchainFinding[]> {
+  if (!isFolder(options.root))
+    return [
+      toolchainFinding(
+        "D11",
+        `drift scan root ${options.root} does not exist or is not a directory.`,
+      ),
+    ];
+  const maxBytes = options.maxFileBytes ?? MAX_DRIFT_FILE_BYTES;
+  const allowed = new Set<string>([
+    ...EXEMPT_DRIFT_FILES,
+    ...ALLOWED_BUN_VERSION_FIXTURES,
+    ...(options.allowedFixtures ?? []),
+  ]);
+  const findings: ToolchainFinding[] = [];
+  for (const file of await collectScanFiles(options.root)) {
+    if (!allowed.has(file))
+      findings.push(...judgeDriftFile(options.root, file, maxBytes));
+  }
+  return findings;
 }

@@ -4,6 +4,7 @@
     "src/**/*.ts",
     "tests/**/*.ts",
     "scripts/**/*.ts",
+    "examples/**/*.ts",
     "plugin/**/*.ts",
     "packages/**/*.ts"
   ],
