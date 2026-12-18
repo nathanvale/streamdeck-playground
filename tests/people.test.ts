@@ -243,3 +243,42 @@ test("people refuses a roster file containing invalid UTF-8 bytes", () => {
     rmSync(folder, { recursive: true });
   }
 });
+
+test("people accepts a roster file starting with one UTF-8 byte-order mark", () => {
+  const json = JSON.stringify({
+    people: [
+      entry("Bea", "2026-12-08T09:00:00+11:00", "Coffee"),
+      entry("Ada", null, "Call"),
+    ],
+  });
+  const plain = rosterFile(json);
+  const bomFolder = testFolder("people-bom-");
+  const bomPath = join(bomFolder, "roster.json");
+  const encoded = new TextEncoder().encode(json);
+  writeFileSync(bomPath, new Uint8Array([0xef, 0xbb, 0xbf, ...encoded]));
+  try {
+    const plainRan = invoke("people", "--json", "--roster-file", plain.path);
+    const bomRan = invoke("people", "--json", "--roster-file", bomPath);
+    expect(plainRan.exitCode, `${plainRan.stderr}${plainRan.stdout}`).toBe(0);
+    expect(bomRan.exitCode, `${bomRan.stderr}${bomRan.stdout}`).toBe(0);
+    expect(peopleOf(bomRan.stdout)).toEqual(peopleOf(plainRan.stdout));
+    expect(peopleOf(bomRan.stdout)).toEqual({
+      people: [
+        {
+          firstName: "Bea",
+          plan: "Coffee",
+          when: "Tue 8 Dec, 09:00",
+          noteLink: "obsidian://open?vault=example-vault&file=People%2FBea",
+        },
+        {
+          firstName: "Ada",
+          plan: "Call",
+          noteLink: "obsidian://open?vault=example-vault&file=People%2FAda",
+        },
+      ],
+    });
+  } finally {
+    plain.remove();
+    rmSync(bomFolder, { recursive: true });
+  }
+});

@@ -81,3 +81,57 @@ test("readRoomLights refuses a response containing invalid UTF-8 bytes", async (
   expect(result.kind).toBe("refused");
   expect(result.cause).toBeInstanceOf(TypeError);
 });
+
+test("readRoomLights accepts a response starting with one UTF-8 byte-order mark", async () => {
+  const setting: LightDialSetting = {
+    homeAssistantUrl: "http://ha.example:8123",
+    tokenReference: "op://example-vault/example-item/credential",
+    tokenWrapper: "/example/bin/with-one-password-token",
+    roomName: "Study",
+    roomLights: [mustEntity("light.example_lamp")],
+  };
+  const body = new TextEncoder().encode(
+    '{"state":"on","attributes":{"brightness":153}}',
+  );
+  const bomBody = new Uint8Array([0xef, 0xbb, 0xbf, ...body]);
+  const plainResult = await readRoomLights(setting, "fake-token", () =>
+    Promise.resolve(new Response(body, { status: 200 })),
+  );
+  const bomResult = await readRoomLights(setting, "fake-token", () =>
+    Promise.resolve(new Response(bomBody, { status: 200 })),
+  );
+  expect(bomResult).toEqual(plainResult);
+  expect(bomResult).toEqual({
+    ok: true,
+    output: { roomName: "Study", power: "on", brightnessPercent: 60 },
+  });
+});
+
+test("readRoomLights refuses a response starting with two UTF-8 byte-order marks", async () => {
+  const setting: LightDialSetting = {
+    homeAssistantUrl: "http://ha.example:8123",
+    tokenReference: "op://example-vault/example-item/credential",
+    tokenWrapper: "/example/bin/with-one-password-token",
+    roomName: "Study",
+    roomLights: [mustEntity("light.example_lamp")],
+  };
+  const body = new TextEncoder().encode(
+    '{"state":"on","attributes":{"brightness":153}}',
+  );
+  const doubleBomBody = new Uint8Array([
+    0xef,
+    0xbb,
+    0xbf,
+    0xef,
+    0xbb,
+    0xbf,
+    ...body,
+  ]);
+  const result = await readRoomLights(setting, "fake-token", () =>
+    Promise.resolve(new Response(doubleBomBody, { status: 200 })),
+  );
+  expect(result.ok).toBe(false);
+  if (result.ok) throw new Error("expected-refusal");
+  expect(result.kind).toBe("refused");
+  expect(result.cause).toBeInstanceOf(SyntaxError);
+});

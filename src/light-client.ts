@@ -1,5 +1,5 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
-import { decodeStrict } from "../scripts/strict-text.ts";
+import { readJsonText } from "./command-defaults.ts";
 import {
   brightnessPercent,
   maxBrightnessPercent,
@@ -38,7 +38,7 @@ export async function readHomeAssistantJson(
   response: Response,
 ): Promise<HomeAssistantJsonResult> {
   try {
-    const decoded = decodeStrict(new Uint8Array(await response.arrayBuffer()));
+    const decoded = readJsonText(new Uint8Array(await response.arrayBuffer()));
     if (decoded.kind === "not-utf8") {
       return { ok: false, kind: "refused", cause: decoded.cause };
     }

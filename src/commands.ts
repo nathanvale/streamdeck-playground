@@ -3,12 +3,12 @@ import { command, commonCauses, contractFor, station } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { join } from "node:path";
-import { decodeStrict } from "../scripts/strict-text.ts";
 import { acCauses, buildAcRead } from "./ac-read.ts";
 import { buildAcSet } from "./ac-set.ts";
 import {
   noEffects,
   noInput,
+  readJsonText,
   refusedRow,
   stationWords,
   succeeded,
@@ -140,7 +140,7 @@ const people = command({
         },
       );
     }
-    const decoded = decodeStrict(await file.bytes());
+    const decoded = readJsonText(await file.bytes());
     if (decoded.kind === "not-utf8") {
       context.diagnostics.record(
         "people.roster",

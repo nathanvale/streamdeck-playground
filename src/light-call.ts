@@ -1,5 +1,5 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
-import { decodeStrict } from "../scripts/strict-text.ts";
+import { readJsonText } from "./command-defaults.ts";
 import { fetchHomeAssistantToken } from "./light-client.ts";
 import { lightSettingPath, parseLightDialSetting } from "./light-setting.ts";
 import type { LightDialSetting } from "./light-setting.ts";
@@ -44,7 +44,7 @@ export async function loadLightSetting(
       message: "No light-dial.json setting file exists.",
     };
   }
-  const decoded = decodeStrict(await file.bytes());
+  const decoded = readJsonText(await file.bytes());
   if (decoded.kind === "not-utf8") {
     return {
       ok: false,

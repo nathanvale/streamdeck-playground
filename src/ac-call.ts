@@ -1,5 +1,5 @@
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
-import { decodeStrict } from "../scripts/strict-text.ts";
+import { readJsonText } from "./command-defaults.ts";
 import { fetchAcHomeAssistantToken } from "./ac-client.ts";
 import { acConfigPath, parseAcDialConfig } from "./ac-config.ts";
 import type { AcDialConfig } from "./ac-config.ts";
@@ -45,7 +45,7 @@ export async function loadAcConfig(
       message: "No light-dial.json setting file exists.",
     };
   }
-  const decoded = decodeStrict(await file.bytes());
+  const decoded = readJsonText(await file.bytes());
   if (decoded.kind === "not-utf8") {
     return {
       ok: false,

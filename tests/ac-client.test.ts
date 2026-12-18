@@ -192,3 +192,33 @@ test("readAirConditioner refuses a response containing invalid UTF-8 bytes", asy
   expect(result.kind).toBe("refused");
   expect(result.cause).toBeInstanceOf(TypeError);
 });
+
+test("readAirConditioner accepts a response starting with one UTF-8 byte-order mark", async () => {
+  const body = new TextEncoder().encode(
+    '{"state":"cool","attributes":{"temperature":22,"max_temp":30,"target_temp_step":0.5}}',
+  );
+  const bomBody = new Uint8Array([0xef, 0xbb, 0xbf, ...body]);
+  const plainResult = await readAirConditioner(
+    config,
+    "tok",
+    new AbortController().signal,
+    stubFetch(() => new Response(body, { status: 200 })),
+  );
+  const bomResult = await readAirConditioner(
+    config,
+    "tok",
+    new AbortController().signal,
+    stubFetch(() => new Response(bomBody, { status: 200 })),
+  );
+  expect(bomResult).toEqual(plainResult);
+  expect(bomResult).toEqual({
+    ok: true,
+    output: {
+      roomName: "Study",
+      mode: "cool",
+      targetTemperature: 22,
+      maxTemperature: 30,
+      temperatureStep: 0.5,
+    },
+  });
+});

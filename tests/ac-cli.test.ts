@@ -201,3 +201,74 @@ test("ac read refuses a setting file containing invalid UTF-8 bytes", async () =
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+loopbackTest(
+  "ac read accepts a setting file starting with one UTF-8 byte-order mark",
+  async () => {
+    const plainFolder = testFolder("ac-plain-");
+    const bomFolder = testFolder("ac-bom-");
+    const ha = startFakeHomeAssistant(
+      { "light.example_lamp": { state: "on", brightness: 128 } },
+      {
+        "climate.study_ac": {
+          state: "cool",
+          temperature: 22,
+          maxTemp: 30,
+          targetTempStep: 0.5,
+        },
+      },
+    );
+    try {
+      const wrapper = makeFakeWrapper(plainFolder, 'printf "fake-ac-token\\n"');
+      const setting = {
+        homeAssistantUrl: ha.url,
+        tokenReference: "op://example-vault/example-item/credential",
+        tokenWrapper: wrapper,
+        roomName: "Study",
+        roomLights: ["light.example_lamp"],
+        airConditioner: "climate.study_ac",
+      };
+      writeLightSetting(plainFolder, setting);
+      const bomPath = writeLightSetting(bomFolder, {});
+      const encoded = new TextEncoder().encode(JSON.stringify(setting));
+      writeFileSync(bomPath, new Uint8Array([0xef, 0xbb, 0xbf, ...encoded]), {
+        mode: 0o600,
+      });
+
+      const plainRan = await invokeCli(
+        cli,
+        { XDG_CONFIG_HOME: plainFolder },
+        "ac",
+        "read",
+        "--json",
+      );
+      const bomRan = await invokeCli(
+        cli,
+        { XDG_CONFIG_HOME: bomFolder },
+        "ac",
+        "read",
+        "--json",
+      );
+      expect(plainRan.exitCode, `${plainRan.stderr}${plainRan.stdout}`).toBe(0);
+      expect(bomRan.exitCode, `${bomRan.stderr}${bomRan.stdout}`).toBe(0);
+      expect(parseEnvelope(bomRan.stdout)).toEqual(
+        parseEnvelope(plainRan.stdout),
+      );
+      expect(parseEnvelope(bomRan.stdout)).toMatchObject({
+        commandIdentity: "streamdeck-playground.ac-read",
+        causeCode: "SUCCESS_UNCHANGED",
+        data: {
+          roomName: "Study",
+          mode: "cool",
+          targetTemperature: 22,
+          maxTemperature: 30,
+          temperatureStep: 0.5,
+        },
+      });
+    } finally {
+      ha.close();
+      rmSync(plainFolder, { recursive: true, force: true });
+      rmSync(bomFolder, { recursive: true, force: true });
+    }
+  },
+);

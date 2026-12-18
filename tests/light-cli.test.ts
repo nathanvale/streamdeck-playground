@@ -100,16 +100,13 @@ loopbackTest(
       "light.example_lamp": { state: "on", brightness: 128 },
     });
     try {
-      writeLightSetting(folder, {
-        homeAssistantUrl: ha.url,
-        tokenReference: "op://example-vault/example-item/credential",
-        tokenWrapper: makeFakeWrapper(
-          folder,
-          'printf "fake-token-guidance\\n"',
+      writeLightSetting(
+        folder,
+        studySetting(
+          ha.url,
+          makeFakeWrapper(folder, 'printf "fake-token-guidance\\n"'),
         ),
-        roomName: "Study",
-        roomLights: ["light.example_lamp"],
-      });
+      );
       const read = await invokeLight(
         { XDG_CONFIG_HOME: folder },
         "light",
@@ -402,6 +399,16 @@ test("light set refuses out-of-range brightness values at the CLI input boundary
   }
 });
 
+function studySetting(homeAssistantUrl: string, tokenWrapper: string) {
+  return {
+    homeAssistantUrl,
+    tokenReference: "op://example-vault/example-item/credential",
+    tokenWrapper,
+    roomName: "Study",
+    roomLights: ["light.example_lamp"],
+  };
+}
+
 loopbackTest(
   "light read falls back to HOME/.config when XDG_CONFIG_HOME is unset",
   async () => {
@@ -411,13 +418,7 @@ loopbackTest(
     });
     try {
       const wrapper = makeFakeWrapper(home, 'printf "fake-token-home\\n"');
-      writeLightSetting(join(home, ".config"), {
-        homeAssistantUrl: ha.url,
-        tokenReference: "op://example-vault/example-item/credential",
-        tokenWrapper: wrapper,
-        roomName: "Study",
-        roomLights: ["light.example_lamp"],
-      });
+      writeLightSetting(join(home, ".config"), studySetting(ha.url, wrapper));
       const readRes = await invokeLight(
         { HOME: home },
         "light",
@@ -466,3 +467,34 @@ test("light read refuses a setting file containing invalid UTF-8 bytes", async (
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+loopbackTest(
+  "light read accepts a setting file with one UTF-8 BOM",
+  async () => {
+    const folder = testFolder("light-bom-");
+    const ha = startFakeHomeAssistant({
+      "light.example_lamp": { state: "on", brightness: 128 },
+    });
+    try {
+      const wrapper = makeFakeWrapper(folder, 'printf "fake-light-token\\n"');
+      const setting = studySetting(ha.url, wrapper);
+      const path = writeLightSetting(folder, setting);
+      const env = { XDG_CONFIG_HOME: folder };
+      const plain = await invokeLight(env, "light", "read", "--json");
+      const bytes = new TextEncoder().encode(JSON.stringify(setting));
+      writeFileSync(path, new Uint8Array([0xef, 0xbb, 0xbf, ...bytes]), {
+        mode: 0o600,
+      });
+      const bom = await invokeLight(env, "light", "read", "--json");
+      expect([plain.exitCode, bom.exitCode]).toEqual([0, 0]);
+      expect(parseEnvelope(bom.stdout)).toEqual(parseEnvelope(plain.stdout));
+      expect(parseEnvelope(bom.stdout)).toMatchObject({
+        causeCode: "SUCCESS_UNCHANGED",
+        data: { roomName: "Study", power: "on", brightnessPercent: 50 },
+      });
+    } finally {
+      ha.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);
