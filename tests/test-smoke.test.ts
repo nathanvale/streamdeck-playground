@@ -149,7 +149,10 @@ test(
     });
 
     expect(run.exitedDueToTimeout).toBe(false);
-    expect(run.exitCode).toBe(0);
+    expect(
+      run.exitCode,
+      `${run.stderr.toString()}${run.stdout.toString()}`,
+    ).toBe(0);
     expect(existsSync(probeMarker)).toBe(true);
     expect(existsSync(smokeMarker)).toBe(false);
   },
@@ -181,7 +184,7 @@ test(
 
     const combinedOutput = `${run.stdout.toString()}${run.stderr.toString()}`;
     expect(run.exitedDueToTimeout).toBe(false);
-    expect(run.exitCode).not.toBe(0);
+    expect(run.exitCode, combinedOutput).not.toBe(0);
     expect(existsSync(probeMarker)).toBe(true);
     expect(existsSync(smokeMarker)).toBe(false);
     expect(combinedOutput).toContain("probe-failed-output");

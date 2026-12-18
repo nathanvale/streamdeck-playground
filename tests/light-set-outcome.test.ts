@@ -71,6 +71,7 @@ async function setAfterSending(
     return {
       exitCode: ran.exitCode,
       stdout: ran.stdout,
+      stderr: ran.stderr,
       result: parseEnvelope(ran.stdout),
     };
   } finally {
@@ -83,8 +84,9 @@ loopbackTest(
   "a set that fails after sending is an unknown outcome that names no light",
   async () => {
     for (const [, arrange] of afterSending) {
-      const { exitCode, stdout, result } = await setAfterSending(arrange);
-      expect(exitCode).toBe(3);
+      const { exitCode, stdout, stderr, result } =
+        await setAfterSending(arrange);
+      expect(exitCode, `${stderr}${stdout}`).toBe(3);
       expect(result).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
         outcome: "failed",
@@ -139,7 +141,7 @@ loopbackTest("a set that fails before sending is unchanged", async () => {
       "40",
       "--json",
     );
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(parseEnvelope(ran.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.light-set",
       causeCode: "DOMAIN_LIGHT_TOKEN_UNAVAILABLE",
@@ -202,7 +204,7 @@ loopbackTest(
         "40",
         "--json",
       );
-      expect(second.exitCode).toBe(0);
+      expect(second.exitCode, `${second.stderr}${second.stdout}`).toBe(0);
       expect(parseEnvelope(second.stdout)).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
         transactionState: "completed",
@@ -241,7 +243,7 @@ test("a set with no state home stops before it asks 1Password for the token", as
       "40",
       "--json",
     );
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(parseEnvelope(ran.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.light-set",
       causeCode: "DOMAIN_LIGHT_SET_UNAVAILABLE",

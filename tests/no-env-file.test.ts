@@ -32,6 +32,7 @@ test("a planted .env changes nothing the CLI reads", async () => {
   expect(outcome.kind).toBe("exited");
   const stdout = outcome.kind === "exited" ? outcome.stdout : "";
   const file = fieldOf(fieldOf(JSON.parse(stdout), "diagnostics"), "file");
-  expect(typeof file === "string" && file.startsWith(home)).toBe(true);
+  expect(typeof file).toBe("string");
+  expect(String(file)).toStartWith(home);
   expect(existsSync(planted)).toBe(false);
 });

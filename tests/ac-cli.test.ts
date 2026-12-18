@@ -46,7 +46,7 @@ loopbackTest(
       const env = { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder };
 
       const initial = await invokeCli(cli, env, "ac", "read", "--json");
-      expect(initial.exitCode).toBe(0);
+      expect(initial.exitCode, `${initial.stderr}${initial.stdout}`).toBe(0);
       expect(parseEnvelope(initial.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.ac-read",
         causeCode: "SUCCESS_UNCHANGED",
@@ -67,7 +67,7 @@ loopbackTest(
         "cool",
         "--json",
       );
-      expect(cool.exitCode).toBe(0);
+      expect(cool.exitCode, `${cool.stderr}${cool.stdout}`).toBe(0);
       expect(parseEnvelope(cool.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.ac-set",
         causeCode: "SUCCESS_COMPLETED",
@@ -93,7 +93,7 @@ loopbackTest(
         "21.5",
         "--json",
       );
-      expect(temp.exitCode).toBe(0);
+      expect(temp.exitCode, `${temp.stderr}${temp.stdout}`).toBe(0);
       expect(parseEnvelope(temp.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.ac-set",
         causeCode: "SUCCESS_COMPLETED",
@@ -119,7 +119,7 @@ loopbackTest(
         "off",
         "--json",
       );
-      expect(off.exitCode).toBe(0);
+      expect(off.exitCode, `${off.stderr}${off.stdout}`).toBe(0);
       expect(parseEnvelope(off.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.ac-set",
         causeCode: "SUCCESS_COMPLETED",
@@ -142,7 +142,7 @@ test("ac set refuses missing or combined --mode and --temperature options", asyn
   try {
     const env = { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder };
     const neither = await invokeCli(cli, env, "ac", "set", "--json");
-    expect(neither.exitCode).toBe(3);
+    expect(neither.exitCode, `${neither.stderr}${neither.stdout}`).toBe(3);
     expect(parseEnvelope(neither.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.ac-set",
       causeCode: "DOMAIN_AC_REFUSED",
@@ -160,7 +160,7 @@ test("ac set refuses missing or combined --mode and --temperature options", asyn
       "22",
       "--json",
     );
-    expect(both.exitCode).toBe(3);
+    expect(both.exitCode, `${both.stderr}${both.stdout}`).toBe(3);
     expect(parseEnvelope(both.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.ac-set",
       causeCode: "DOMAIN_AC_REFUSED",

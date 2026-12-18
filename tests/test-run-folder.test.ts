@@ -34,14 +34,20 @@ function childEnvironment(temp: string): NodeJS.ProcessEnv {
   };
 }
 
-function plainBunTest(probe: string, temp: string): number {
+function plainBunTest(
+  probe: string,
+  temp: string,
+): { readonly exitCode: number; readonly output: string } {
   const run = Bun.spawnSync([process.execPath, "test", probe], {
     cwd: root,
     env: childEnvironment(temp),
-    stdout: "ignore",
-    stderr: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
   });
-  return run.exitCode;
+  return {
+    exitCode: run.exitCode,
+    output: `${run.stderr.toString()}${run.stdout.toString()}`,
+  };
 }
 
 function probeIn(folder: string, source: string): string {
@@ -60,9 +66,9 @@ test("a plain bun test run leaves no xdg-state folder in the temp folder", () =>
   );
   const before = readdirSync(temp);
 
-  const exitCode = plainBunTest(probe, temp);
+  const ran = plainBunTest(probe, temp);
 
-  expect(exitCode).toBe(0);
+  expect(ran.exitCode, ran.output).toBe(0);
   expect(readdirSync(temp)).toEqual(before);
 });
 
@@ -74,9 +80,9 @@ test("a plain bun test run that fails leaves no xdg-state folder in the temp fol
   );
   const before = readdirSync(temp);
 
-  const exitCode = plainBunTest(probe, temp);
+  const ran = plainBunTest(probe, temp);
 
-  expect(exitCode).not.toBe(0);
+  expect(ran.exitCode, ran.output).not.toBe(0);
   expect(readdirSync(temp)).toEqual(before);
 });
 
@@ -88,9 +94,9 @@ test("a plain bun test run that calls process exit leaves no xdg-state folder in
   );
   const before = readdirSync(temp);
 
-  const exitCode = plainBunTest(probe, temp);
+  const ran = plainBunTest(probe, temp);
 
-  expect(exitCode).toBe(3);
+  expect(ran.exitCode, ran.output).toBe(3);
   expect(readdirSync(temp)).toEqual(before);
 });
 

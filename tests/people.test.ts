@@ -92,7 +92,7 @@ test("people orders the soonest Next time first, then people with no Next time b
   );
   try {
     const ran = invoke("people", "--json", "--roster-file", roster.path);
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(peopleOf(ran.stdout)).toEqual({
       people: [
         {
@@ -146,7 +146,7 @@ test("people refuses a roster file that is missing, naming the repair", () => {
     "--roster-file",
     "/nowhere/roster.json",
   );
-  expect(ran.exitCode).toBe(3);
+  expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
   expect(ran.stderr).toBe("");
   expect(JSON.parse(ran.stdout)).toMatchObject({
     result: {
@@ -166,7 +166,7 @@ test("people refuses a malformed entry and names which one", () => {
   );
   try {
     const ran = invoke("people", "--roster-file", roster.path);
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stdout).toMatch(/^Diagnostics: \S+\.jsonl\n$/);
     expect(ran.stderr).toContain("DOMAIN_PEOPLE_ROSTER_MALFORMED");
     expect(ran.stderr).toContain("entry 2");
@@ -179,7 +179,7 @@ test("people refuses a roster that is not JSON", () => {
   const roster = rosterFile("not json");
   try {
     const ran = invoke("people", "--roster-file", roster.path);
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stderr).toContain("DOMAIN_PEOPLE_ROSTER_MALFORMED");
   } finally {
     roster.remove();
@@ -195,7 +195,7 @@ test.each([
     const roster = rosterFile(JSON.stringify({ people: [person] }));
     try {
       const ran = invoke("people", "--json", "--roster-file", roster.path);
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
       expect(JSON.parse(ran.stdout)).toMatchObject({
         result: { causeCode: "DOMAIN_PEOPLE_ROSTER_MALFORMED" },
       });
@@ -212,9 +212,8 @@ test("people refuses duplicate first names because Current person memory needs a
     }),
   );
   try {
-    expect(
-      invoke("people", "--json", "--roster-file", roster.path).exitCode,
-    ).toBe(3);
+    const ran = invoke("people", "--json", "--roster-file", roster.path);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
   } finally {
     roster.remove();
   }

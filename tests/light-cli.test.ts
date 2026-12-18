@@ -79,7 +79,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(readOff.exitCode).toBe(0);
+      expect(readOff.exitCode, `${readOff.stderr}${readOff.stdout}`).toBe(0);
       expect(parseEnvelope(readOff.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "SUCCESS_UNCHANGED",
@@ -116,7 +116,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(read.exitCode).toBe(0);
+      expect(read.exitCode, `${read.stderr}${read.stdout}`).toBe(0);
       const parsed: unknown = JSON.parse(read.stdout);
       const result: unknown =
         typeof parsed === "object" && parsed !== null
@@ -180,7 +180,7 @@ loopbackTest(
         "35",
         "--json",
       );
-      expect(down.exitCode).toBe(0);
+      expect(down.exitCode, `${down.stderr}${down.stdout}`).toBe(0);
       expect(parseEnvelope(down.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "SUCCESS_COMPLETED",
@@ -212,7 +212,7 @@ test("light read and light set refuse when the local setting is missing, naming 
       "read",
       "--json",
     );
-    expect(readRes.exitCode).toBe(3);
+    expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(3);
     expect(parseEnvelope(readRes.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.light-read",
       causeCode: "DOMAIN_LIGHT_SETTING_MISSING",
@@ -231,7 +231,7 @@ test("light read and light set refuse when the local setting is missing, naming 
       "50",
       "--json",
     );
-    expect(setRes.exitCode).toBe(3);
+    expect(setRes.exitCode, `${setRes.stderr}${setRes.stdout}`).toBe(3);
     expect(parseEnvelope(setRes.stdout)).toMatchObject({
       commandIdentity: "streamdeck-playground.light-set",
       causeCode: "DOMAIN_LIGHT_SETTING_MISSING",
@@ -260,7 +260,7 @@ test("light read refuses when the token wrapper fails or prints nothing, naming 
       "read",
       "--json",
     );
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     const result = parseEnvelope(ran.stdout);
     expect(result).toMatchObject({
       commandIdentity: "streamdeck-playground.light-read",
@@ -297,7 +297,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(readRes.exitCode).toBe(3);
+      expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(3);
       expect(parseEnvelope(readRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "DOMAIN_LIGHT_REFUSED",
@@ -313,7 +313,7 @@ loopbackTest(
         "40",
         "--json",
       );
-      expect(setRes.exitCode).toBe(3);
+      expect(setRes.exitCode, `${setRes.stderr}${setRes.stdout}`).toBe(3);
       expect(parseEnvelope(setRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
@@ -347,7 +347,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(readRes.exitCode).toBe(3);
+      expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(3);
       expect(parseEnvelope(readRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "DOMAIN_LIGHT_UNREACHABLE",
@@ -363,7 +363,7 @@ loopbackTest(
         "40",
         "--json",
       );
-      expect(setRes.exitCode).toBe(3);
+      expect(setRes.exitCode, `${setRes.stderr}${setRes.stdout}`).toBe(3);
       expect(parseEnvelope(setRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-set",
         causeCode: "DOMAIN_LIGHT_SET_UNCONFIRMED",
@@ -379,30 +379,24 @@ loopbackTest(
 test("light set refuses out-of-range brightness values at the CLI input boundary", async () => {
   const folder = testFolder("light-bounds-");
   try {
-    expect(
-      (
-        await invokeLight(
-          { XDG_CONFIG_HOME: folder },
-          "light",
-          "set",
-          "--brightness",
-          "0",
-          "--json",
-        )
-      ).exitCode,
-    ).toBe(2);
-    expect(
-      (
-        await invokeLight(
-          { XDG_CONFIG_HOME: folder },
-          "light",
-          "set",
-          "--brightness",
-          "101",
-          "--json",
-        )
-      ).exitCode,
-    ).toBe(2);
+    const low = await invokeLight(
+      { XDG_CONFIG_HOME: folder },
+      "light",
+      "set",
+      "--brightness",
+      "0",
+      "--json",
+    );
+    expect(low.exitCode, `${low.stderr}${low.stdout}`).toBe(2);
+    const high = await invokeLight(
+      { XDG_CONFIG_HOME: folder },
+      "light",
+      "set",
+      "--brightness",
+      "101",
+      "--json",
+    );
+    expect(high.exitCode, `${high.stderr}${high.stdout}`).toBe(2);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -430,7 +424,7 @@ loopbackTest(
         "read",
         "--json",
       );
-      expect(readRes.exitCode).toBe(0);
+      expect(readRes.exitCode, `${readRes.stderr}${readRes.stdout}`).toBe(0);
       expect(parseEnvelope(readRes.stdout)).toMatchObject({
         commandIdentity: "streamdeck-playground.light-read",
         causeCode: "SUCCESS_UNCHANGED",
